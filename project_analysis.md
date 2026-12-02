@@ -1,285 +1,175 @@
-# 🔍 ChatsFly — প্রজেক্ট সম্পূর্ণ বিশ্লেষণ ও গাইডলাইন
+# 🔍 ChatsFly — প্রজেক্ট আর্কিটেকচার, ইনফ্রাস্ট্রাকচার ও বর্তমান স্ট্যাটাস গাইডলাইন
 
-## 🌟 Project Overview
-**ChatsFly** একটি অত্যাধুনিক **AI-driven Omnichannel Chatbot প্ল্যাটফর্ম**। এটি মূলত ছোট এবং মাঝারি পর্যায়ের ব্যবসায়ীদের (SMBs) জন্য ডিজাইন করা হয়েছে, যাতে তারা তাদের কাস্টমার সার্ভিস এবং সেলস অটোমেশনকে আরও স্মার্ট ও সাশ্রয়ী করতে পারে। 
-
-### আমরা কী সেবা দিচ্ছি?
-১. **Omnichannel Presence:** ব্যবসায়ী তার একটি চ্যাটবটকেই ফেসবুক মেসেঞ্জার, হোয়াটসঅ্যাপ, ইনস্টাগ্রাম এবং নিজস্ব ওয়েবসাইটে কানেক্ট করতে পারেন।
-২. **AI Intelligence (RAG):** ব্যবসায়ী তার ব্যবসার তথ্য (যেমন: প্রাইস লিস্ট, সার্ভিস ডিটেইলস) PDF বা টেক্সট ফাইল আকারে আপলোড করলে চ্যাটবট সেই তথ্যের ভিত্তিতে গ্রাহকদের নিখুঁত উত্তর দিতে পারে।
-৩. **Human-like Interaction:** লেটেস্ট LLM (Gemini/OpenAI) ব্যবহার করার ফলে চ্যাটবটগুলো অত্যন্ত সাবলীল এবং প্রফেশনালভাবে গ্রাহকদের সাথে কথা বলতে পারে।
-
-### গ্রাহক কীভাবে উপকৃত হচ্ছে?
-- **24/7 Support:** কোনো মানুষ ছাড়াই চ্যাটবট ২৪ ঘণ্টা কাস্টমারের প্রশ্নের উত্তর দিচ্ছে।
-- **Cost Efficiency:** একজন কাস্টমার সাপোর্ট এজেন্টের চেয়ে অনেক কম খরচে AI সব চ্যাট হ্যান্ডেল করছে।
-- **Increased Sales:** দ্রুত উত্তর পাওয়ার ফলে কাস্টমাররা সার্ভিস বা প্রোডাক্ট কেনার ব্যাপারে দ্রুত সিদ্ধান্ত নিতে পারছে।
-
-## 💳 SaaS & Business Model
-ChatsFly একটি **Subscription-based SaaS (Software as a Service)** মডেলে চলে। 
-
-- **Tiered Pricing:** গ্রাহকরা তাদের ব্যবহারের ধরন অনুযায়ী ভিন্ন ভিন্ন প্ল্যান (Starter, Growth, Business, Enterprise) বেছে নিতে পারেন।
-- **Message Quota System:** প্রতিটি প্ল্যানে নির্দিষ্ট সংখ্যক "AI Messages" বরাদ্দ থাকে। কোটা শেষ হলে গ্রাহকরা বাড়তি চার্জের বিনিময়ে সার্ভিস চালু রাখতে পারেন।
-- **Platform Restrictions:** প্ল্যান অনুযায়ী চ্যাটবট সংখ্যা এবং প্ল্যাটফর্ম অ্যাক্সেস (যেমন: Starter-এ শুধু Facebook) নিয়ন্ত্রিত হয়।
-- **Scalability:** গ্রাহকের ব্যবসা বাড়ার সাথে সাথে সে খুব সহজেই তার প্ল্যান আপগ্রেড করতে পারে।
+> **AI Agent-দের জন্য নোট:** প্রজেক্টে যেকোনো কাজ শুরু করার আগে এই ফাইল এবং [AGENTS.md](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/AGENTS.md) ভালোভাবে পড়ে নিন। এখানে বর্তমান কোডবেস, Hostinger VPS + Coolify ডিপ্লয়মেন্ট, `main`/`dev` ব্রাঞ্চিং, সাবডোমেইন রাউটিং (`proxy.ts`), এবং সিকিউরিটি কনফিগারেশনের সম্পূর্ণ ও আপ-টু-ডেট চিত্র দেওয়া আছে।
 
 ---
 
-## 📦 Tech Stack
+## ১. 🌟 প্রজেক্ট ওভারভিউ ও বিজনেস মডেল
 
-| স্তর | প্রযুক্তি |
-|------|-----------|
-| **Framework** | Next.js 16.2.4 (App Router) |
-| **Language** | TypeScript 5 |
-| **Styling** | Tailwind CSS v4 + shadcn/ui |
-| **Animation** | Framer Motion |
-| **Auth** | Clerk (v7) |
-| **Database** | PostgreSQL (Neon) via Prisma 5.22 + pgvector extension |
-| **ORM** | Prisma (with Accelerate extension) |
-| **LLM** | OpenRouter API (OpenAI SDK দিয়ে কল করা হয়) |
-| **Embedding** | `openai/text-embedding-3-small` via OpenRouter |
-| **Payment** | UddoktaPay (BDT) — শুধু বাংলাদেশ |
-| **Webhook** | Clerk + UddoktaPay + Meta (Facebook) |
-| **i18n** | i18next + react-i18next |
-| **Forms** | react-hook-form + zod |
-| **Charts** | recharts |
-| **File Parsing** | mammoth (DOCX), pdf-parse (PDF), cheerio (web scraping) |
-| **Toast** | sonner (Global Toaster implemented) |
-| **State Management**| Zustand (for Global Modals/Confirmations) |
+**ChatsFly** একটি **AI-driven Omnichannel Customer Support ও Commerce Automation SaaS প্ল্যাটফর্ম**। এটি মূলত ছোট ও মাঝারি ব্যবসাগুলোর (SMBs) জন্য তৈরি, যাতে তারা Facebook Messenger, WhatsApp, Instagram এবং নিজস্ব Website Widget-এ ২৪/৭ অটোমেটেড কাস্টমার সাপোর্ট, অর্ডার ম্যানেজমেন্ট ও CRM পরিচালনা করতে পারে।
+
+### মূল ফিচারসমূহ:
+1. **Omnichannel Messaging & Live Inbox:** Facebook, WhatsApp, Instagram এবং Website Widget-এর চ্যাট এক জায়গায় (`Inbox`) ম্যানেজ করা এবং প্রয়োজনে AI থেকে Manual হ্যান্ডঅফ করা।
+2. **AI Agents & RAG (Knowledge Base):** PDF, DOCX, Spreadsheet, Website URL ও সরাসরি টেক্সট থেকে কন্টেন্ট ইনজেস্ট করে Vector Embedding (`pgvector`) এবং Semantic Search-এর মাধ্যমে নিখুঁত উত্তর প্রদান।
+3. **E-Commerce, Courier & CRM:** ড্যাশবোর্ডের ভেতরেই Products, Orders, Discounts, Courier ইন্টিগ্রেশন, Contacts, Leads, Deals, Tasks এবং কাস্টম Business Records ম্যানেজমেন্ট।
+4. **Automations & Hybrid n8n Backend:** Next.js UI, Auth, Billing এবং Core API হ্যান্ডেল করে; পাশাপাশি ভারী ওয়ার্কফ্লো, মেসেজ রিলে ও ফাইল ইনজেশন **n8n** ওয়েবহুক ও ইন্টারনাল API-এর মাধ্যমে পরিচালিত হয়।
+5. **Subscription & Regional Logic:**
+   - **Region (`chatsfly_region` cookie):** Geo header অনুযায়ী Bangladesh হলে `bd` (বাংলা + ইংরেজি টগল ও BDT পেমেন্ট **UddoktaPay**), এবং অন্য দেশের জন্য `global` (English-only)।
+   - **Credit & Plan Enforcement:** ওয়ার্কস্পেস ভিত্তিক ক্রেডিট লিমিট, কোটা গার্ড, অটো-ডাউনগ্রেড ও প্ল্যাটফর্ম অ্যাক্সেস কন্ট্রোল।
 
 ---
 
-## 🗄️ Database স্কিমা (Prisma + PostgreSQL + pgvector)
+## ২. 📦 টেকনোলজি স্ট্যাক (Current Verified Stack)
 
-### মডেলসমূহ:
-
-| মডেল | কাজ |
-|------|-----|
-| **User** | ইউজার ডেটা — plan (free/pro), points, referral system |
-| **Chatbot** | প্রতিটি চ্যাটবট — model, provider, temperature, systemPrompt, status |
-| **Source** | Knowledge base এর ফাইল/টেক্সট/ওয়েবসাইট এন্ট্রি |
-| **Chunk** | Source-এর ছোট ছোট অংশ + pgvector embedding |
-| **ChatMessage** | প্রতিটি চ্যাট সেশনের মেসেজ |
-| **ChatSession** | চ্যাট সেশন ট্র্যাকিং (sessionId, guestName, platform, isActive/Manual toggle) |
-| **Integration** | Facebook/WhatsApp ইত্যাদি প্ল্যাটফর্ম কানেকশন + Health status (status, lastError) |
-| **PaymentTransaction** | Payment রেকর্ড (UddoktaPay) |
-| **Referral** | রেফারেল সিস্টেম |
-
----
-
-## 🔐 Authentication
-
-- **Provider:** Clerk v7
-- **Middleware:** `clerkMiddleware` দিয়ে প্রটেকশন। 
-- **Strategy:** Dedicated `/sign-in` ও `/sign-up` পেজ (App Router compatible)
-- **Middleware:** `clerkMiddleware` দিয়ে সব route protect করা
-- **Public Routes:** `/`, `/sign-in`, `/sign-up`, `/pricing`, `/tutorial`, `/api/webhooks/*`
-- **User Sync:** `getAndSyncUser()` — Clerk userId → Prisma User DB sync (migration-safe)
-- **Referral Tracking:** `trackReferral()` এবং `awardReferralReward()` লজিক ইমপ্লিমেন্ট করা হয়েছে।
-- **Usage Tracking:** `AIUsageLog` এবং `ChatSession` এর মাধ্যমে রিয়েল-টাইম ডাটা ট্র্যাকিং।
-- **Global Confirmation:** `ConfirmModal` সিস্টেম ইমপ্লিমেন্ট করা হয়েছে (Zustand + Shadcn Dialog)।
+| স্তর | প্রযুক্তি ও ভার্সন |
+| :--- | :--- |
+| **Framework** | Next.js `16.2.4` (App Router, `output: "standalone"`) |
+| **UI & Language** | React `19.2.4`, TypeScript `5` (Strict Mode) |
+| **Styling & UI** | Tailwind CSS `v4` (CSS Variables), shadcn/ui, Framer Motion `12.x`, Lucide Icons |
+| **Auth & RBAC** | Clerk (`@clerk/nextjs` `v7.2.7`) + Prisma User Role Sync |
+| **Database & ORM** | PostgreSQL (`PGVector 18` VPS-এ / Neon fallback) + Prisma `7.8.0` (`@prisma/adapter-pg`, `@prisma/adapter-neon`) |
+| **AI & RAG** | OpenAI SDK + OpenRouter API, LangChain TextSplitters (`pgvector` + `pg_trgm`) |
+| **Storage & Email** | Cloudinary (`cloudinary`), Resend (`resend`) |
+| **Payment (BD)** | UddoktaPay (`UDDOKTAPAY_API_KEY`, `UDDOKTAPAY_API_BASE`) |
+| **i18n & State** | `i18next` + `react-i18next` (`public/locales/{en,bn}/*.json`), Zustand `v5`, Zod `v4` |
+| **Testing** | Vitest `4.1.11` |
 
 ---
 
-## 🤖 LLM ও Embedding (RAG Pipeline)
+## ৩. 🖥️ Hostinger VPS, Coolify, Database ও সিকিউরিটি সেটাপ
 
-- **Backend Automation:** ChatsFly তার মূল ব্যাকএন্ড লজিক হিসেবে **n8n** ব্যবহার করছে। Next.js শুধুমাত্র Auth এবং UI হ্যান্ডেল করে, যেখানে AI প্রসেসিং এবং থার্ড-পার্টি ইন্টিগ্রেশনগুলো n8n ওয়ার্কফ্লোর মাধ্যমে পরিচালিত হয়।
-- **Data Synchronization:** প্রতিটি মেসেজ আদান-প্রদান এবং ডাটা ইনজেশন সরাসরি PostgreSQL ডেটাবেস আপডেট করে, যা ইউজার ড্যাশবোর্ডে রিয়েল-টাইম অ্যানালিটিক্স প্রদানে সহায়তা করে।
-- **Webhook-Driven:** n8n ওয়েবুকের মাধ্যমে ইভেন্ট হ্যান্ডেল করে (যেমন: ফেসবুক মেসেজ ইনকামিং), যা সিস্টেমকে স্কেলেবল এবং লো-কোড বান্ধব রাখে।
+পুরো প্ল্যাটফর্মটি **Hostinger VPS**-এ **Coolify** দিয়ে সেলফ-হোস্ট করা হয়েছে। নিচে লাইভ এবং ডেভেলপমেন্ট এনভায়রনমেন্টের সম্পূর্ণ কনফিগারেশন দেওয়া হলো:
 
----
+### ৩.১ Coolify ডিপ্লয়মেন্ট আর্কিটেকচার
+একই Hostinger VPS-এ Docker-এর (`Dockerfile`, `node:22-alpine`, Port `3000`, `curl` healthcheck) মাধ্যমে দুটি আলাদা Coolify Application চালানো হচ্ছে:
 
-## 📚 Knowledge Base (Source Ingestion)
+| Coolify অ্যাপ্লিকেশন | Git ব্রাঞ্চ | ডোমেইন / সাবডোমেইন | কানেক্টেড ডেটাবেজ | উদ্দেশ্য |
+| :--- | :--- | :--- | :--- | :--- |
+| **ChatsFly (Live)** | `main` | `chatsfly.com`, `app.chatsfly.com`, `cfhq.chatsfly.com` | `ChatsFly` | প্রোডাকশন (লাইভ ইউজার ও মার্চেন্টদের জন্য) |
+| **ChatsFly (Dev)** | `dev` | `dev.chatsfly.com` | `ChatsFly_dev` | Staging ও টেস্টিং (লাইভ ডেটা থেকে সম্পূর্ণ আলাদা) |
 
-### সাপোর্টেড Source টাইপ:
-| টাইপ | বিবরণ |
-|------|--------|
-| `file` | PDF (pdf-parse), DOCX (mammoth) |
-| `text` | সরাসরি টেক্সট ইনপুট |
-| `website` | URL scraping (cheerio + axios) |
+> **গুরুত্বপূর্ণ:** `Dockerfile` বিল্ডের সময় `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` ইত্যাদি build-time `ARG` হিসেবে গ্রহণ করে, `npx prisma generate --schema=prisma/schema` চালায় এবং `.next/standalone` আউটপুট তৈরি করে। ডেটাবেজ স্টাটিক বিল্ডের সময় ব্যবহার না হলে dummy fallback (`DATABASE_URL`, `RESEND_API_KEY`) ব্যবহার করে বিল্ড নিরাপদ রাখা হয়েছে।
 
-### প্রক্রিয়া:
-1. Text normalize (max 50,000 chars)
-2. `RecursiveCharacterTextSplitter` দিয়ে chunk (800 chars, 120 overlap)
-3. OpenRouter-এ embed → pgvector-এ store
-4. Semantic search: cosine distance threshold 0.65, max 3,500 chars context
+### ৩.২ PostgreSQL (PGVector 18) ও ডেটাবেজ আইসোলেশন
+VPS-এর RAM সাশ্রয় করতে একই **PGVector 18** PostgreSQL কন্টেইনারের ভেতর দুটি সম্পূর্ণ আলাদা ডেটাবেজ রাখা হয়েছে:
+1. **`ChatsFly`** — Production ডেটাবেজ।
+2. **`ChatsFly_dev`** — Development/Staging ডেটাবেজ (সব টেবিল পুশ এবং প্ল্যাটফর্ম সিড করা হয়েছে)।
 
----
+- উভয় ডেটাবেজে `vector` এবং `pg_trgm` এক্সটেনশন সক্রিয় আছে।
+- Prisma schema-টি [prisma.config.ts](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/prisma.config.ts) এবং [prisma/schema/](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/prisma/schema) ডিরেক্টরির একাধিক ফাইলে বিভক্ত, যেখানে **৯টি PostgreSQL Schema** রয়েছে:
+  `public`, `app_auth`, `chatbot`, `ecommerce`, `courier`, `billing`, `admin`, `automation`, `crm`।
+- [lib/core/db.ts](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/lib/core/db.ts) স্বয়ংক্রিয়ভাবে `DATABASE_URL` চেক করে: `neon.tech` হলে `PrismaNeon` অ্যাডাপ্টার এবং VPS PostgreSQL হলে `PrismaPg` অ্যাডাপ্টার ব্যবহার করে।
 
-## 💰 Payment System
+### ৩.৩ ফায়ারওয়াল ও TablePlus SSH Tunnel সিকিউরিটি
+- **Hostinger Cloud Firewall:** VPS-এ শুধুমাত্র `TCP 22` (SSH), `TCP 80` (HTTP), এবং `TCP 443` (HTTPS) পোর্ট ওপেন রাখা হয়েছে। বাকি সব পোর্ট (যেমন `5432`) পাবলিক ইন্টারনেট থেকে সম্পূর্ণ **Drop** করা।
+- **ডাটাবেজ অ্যাক্সেস (TablePlus):** পাবলিক পোর্ট ব্লক থাকায় সরাসরি IP দিয়ে DB-তে ঢোকা যায় না। ডেটাবেজ দেখার বা ম্যানেজ করার জন্য **TablePlus-এ "Over SSH" (SSH Tunnel)** ব্যবহার করা হয় — প্রথমে VPS-এ Port `22` দিয়ে SSH কানেক্ট হয়, এরপর ভেতর থেকে `127.0.0.1:5432` হয়ে `ChatsFly` ও `ChatsFly_dev` উভয় ডেটাবেজে নিরাপদভাবে কানেক্ট হয়। (Coolify DB-তে TCP Proxy চালু থাকলেও Hostinger Firewall বাইরের রিকোয়েস্ট ব্লক করে রাখে এবং VPS-এ বাড়তি কোনো `nodejs`/`npm`/`prisma` CLI ইন্সটল নেই)।
 
-### গেটওয়ে (শুধু বাংলাদেশ):
-| Gateway | Currency | প্যাকেজ |
-|---------|----------|---------|
-| **UddoktaPay** | BDT | Starter — ৳999, Business — ৳2,499, Enterprise — ৳4,999 |
-
-> ℹ️ Global region-এ সাইট ইংরেজি ও USD দামে দেখা যায়, কিন্তু সেখানে **কোনো
-> payment gateway নেই** (browse-only) — আপাতত সাইটটি সম্পূর্ণ বাংলাদেশি
-> ব্যবসাকে টার্গেট করে।
-
-### Payment Flow:
-- `/api/payments/uddoktapay/charge` → UddoktaPay redirect
-- Webhook (`/api/payments/uddoktapay/webhook`) → payment verify → plan + credit grant
-
-### প্ল্যান সিস্টেম:
-- **Free:** 100 points (signup-এ দেওয়া হয়)
-- **Pro:** 10,000 points (payment সম্পন্ন হলে)
+### ৩.৪ Security Headers & HTTPS
+[next.config.ts](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/next.config.ts)-এ প্রোডাকশনের জন্য নিচের সিকিউরিটি হেডার এনফোর্স করা আছে:
+- `Strict-Transport-Security`: `max-age=31536000; includeSubDomains; preload`
+- `X-Content-Type-Options`: `nosniff`
+- `X-Frame-Options`: `SAMEORIGIN`
+- `Referrer-Policy`: `strict-origin-when-cross-origin`
 
 ---
 
-## 🌐 Integrations (Social Media)
+## ৪. 🌿 Git ব্রাঞ্চিং ও ডিপ্লয়মেন্ট ওয়ার্কফ্লো
 
-`Integration` মডেলে এগুলো store হয়:
-- **Facebook** — connect/disconnect (config JSON-এ token/page_id)
-- **Instagram** — coming soon
-- **WhatsApp** — connect/disconnect
-- **Custom API, Website, Webhook, Telegram, Slack** — listed
-
-> ⚠️ **বর্তমান অবস্থা:** Integration UI আছে, connect/disconnect API আছে — কিন্তু প্রকৃত Meta API / WhatsApp Business API integration এখনও implemented নয়।
+1. **`dev` ব্রাঞ্চ:** প্রাইমারি ডেভেলপমেন্ট ও স্টেজিং ব্রাঞ্চ। নতুন ফিচার তৈরি করতে হলে `dev` থেকে ফিচার ব্রাঞ্চ তৈরি করে কাজ শেষ করে `dev`-এ মার্জ করতে হয়। `dev`-এ কোড পুশ হলে Coolify-এর **ChatsFly (Dev)** (`dev.chatsfly.com`) আপডেট হয়।
+2. **`main` ব্রাঞ্চ:** প্রোডাকশন ব্রাঞ্চ। `dev` ব্রাঞ্চে সবকিছু টেস্ট ও ভেরিফাই করার পর GitHub-এ **Pull Request (PR)**-এর মাধ্যমে `dev` ➔ `main` মার্জ করা হয়। `main` আপডেট হলে **ChatsFly (Live)** (`chatsfly.com`, `app.`, `cfhq.`) ডিপ্লয় হয়।
+3. **Strict No-Auto-Push Rule ([AGENTS.md](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/AGENTS.md)):** কোনো AI Agent কাজ বা টেস্ট শেষে **কখনোই নিজ থেকে `git push` চালাবে না**। সবসময় লোকালি কমিট করে ইউজারকে জানাবে; ইউজার নিজে পুশ করবেন অথবা স্পষ্ট নির্দেশ দিলে পুশ করা যাবে।
 
 ---
 
-## 📁 Route & Component Structure (আর্কিটেকচারাল রুট)
+## ৫. 🌐 সাবডোমেইন সিস্টেম ও রাউটিং আর্কিটেকচার (`proxy.ts`)
 
-```
+সমস্ত ডোমেইন, সাবডোমেইন, ক্লিন URL রিডাইরেক্ট ও ইন্টারনাল রিরাইট [proxy.ts](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/proxy.ts) (Next.js Middleware + `clerkMiddleware`)-এর মাধ্যমে নিয়ন্ত্রিত হয় (`NEXT_PUBLIC_APP_DOMAIN ?? 'chatsfly.com'`):
+
+### ৫.১ প্রোডাকশন ডোমেইন ও সাবডোমেইন ম্যাপিং
+
+| ডোমেইন | ভূমিকা | ব্রাউজার URL উদাহরণ | ইন্টারনাল Next.js রুট | বিশেষ আচরণ / রিডাইরেক্ট |
+| :--- | :--- | :--- | :--- | :--- |
+| **`chatsfly.com`** (`www.chatsfly.com`) | পাবলিক ল্যান্ডিং ও মার্কেটিং সাইট | `/`, `/pricing`, `/tutorial`, `/blog` | `app/(root)/*` | `/dashboard/*` গেলে ➔ `app.chatsfly.com/*`; `/admin/*` গেলে ➔ `cfhq.chatsfly.com/*` |
+| **`app.chatsfly.com`** | মার্চেন্ট ড্যাশবোর্ড (**Clean URLs**) | `/overview`, `/inbox`, `/aiagents`, `/orders` | `/dashboard/overview`, `/dashboard/inbox`, ইত্যাদি | রুট `/` গেলে `/overview`-তে রিডাইরেক্ট; কেউ `/dashboard/*` দিলে `/dashboard` কেটে ক্লিন URL-এ রিডাইরেক্ট; মার্কেটিং পেজ দিলে মেইন ডোমেইনে রিডাইরেক্ট |
+| **`cfhq.chatsfly.com`** | এডমিন প্যানেল (**Clean URLs & Masked Subdomain**) | `/`, `/contacts`, `/branding`, `/users`, `/blogs` | `/admin`, `/admin/contacts`, `/admin/branding`, `/admin/blog` | রুট `/` সরাসরি `/admin` সার্ভ করে; `/blogs` অ্যালিয়াস `/admin/blog`-এ রিরাইট হয়; `/admin/*` টাইপ করলে ক্লিন URL-এ রিডাইরেক্ট; `/dashboard/*` দিলে `app.chatsfly.com/*`-এ পাঠায় |
+| **`admin.chatsfly.com`** | লিগ্যাসি এডমিন সাবডোমেইন | `/admin/...` বা `/...` | — | সিকিউরিটির কারণে ডাইরেক্ট এক্সপোজ না করে `301` পার্মানেন্ট রিডাইরেক্ট করে `cfhq.chatsfly.com/*`-এ পাঠিয়ে দেয় |
+| **`dev.chatsfly.com`** | অল-ইন-ওয়ান Dev / Staging | `/`, `/dashboard/overview`, `/admin` | যথারীতি `/`, `/dashboard/*`, `/admin/*` | **`isDevDomain` আইসোলেশন:** কখনোই `app.` বা `cfhq.` প্রোডাকশন সাবডোমেইনে রিডাইরেক্ট হয় না। একটি ডোমেইনেই সব রুট চলে |
+
+### ৫.২ ড্যাশবোর্ড ও এডমিন UI-এর ক্লিন URL অ্যাডাপ্টেশন
+ক্লিন URL রিরাইটের সাথে সিঙ্কে থাকার জন্য নিচের কম্পোনেন্টগুলো আপডেট করা হয়েছে:
+- **মার্চেন্ট সাইডবার ([components/layout/Sidebar.tsx](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/components/layout/Sidebar.tsx)):** `normalizedPathname` ব্যবহার করে `/overview` এবং `/dashboard/overview` উভয় অবস্থাতেই সঠিকভাবে active মেনু হাইলাইট করে।
+- **মার্চেন্ট হেডার ([components/layout/dashboardHeader.tsx](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/components/layout/dashboardHeader.tsx)):** Clerk `UserButton`-এর ভেতরে **"Client Side"** মেনু অ্যাকশন আছে। ক্লিক করলে এটি বর্তমান হোস্ট থেকে `app.`, `admin.`, বা `cfhq.` প্রিফিক্স বাদ দিয়ে সরাসরি মেইন ডোমেইনে (`https://chatsfly.com/`) নিয়ে যায়।
+- **এডমিন সাইডবার ([components/admin/AdminSidebar.tsx](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/components/admin/AdminSidebar.tsx)):** `cfhq`-তে থাকলে লিংকগুলো অটো ক্লিন ফরম্যাটে (`/`, `/blog`, `/contacts` ইত্যাদি) রেন্ডার হয় (`dev`-এ `/admin/*` থাকে)। নিচের "Back to merchant dashboard" লিংক `cfhq`-তে থাকলে সরাসরি `https://app.chatsfly.com/overview`-এ নেভিগেট করে।
+- **এডমিন হেডার ([components/admin/AdminHeader.tsx](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/components/admin/AdminHeader.tsx)):** লোগোর লিংক `cfhq`-তে `/` এবং `dev`-এ `/admin`-এ পয়েন্ট করে। Clerk `UserButton` মেনুতে **"Client Side"** বাটন যুক্ত আছে, যা `https://chatsfly.com/`-এ ব্যাক করে।
+
+---
+
+## ৬. 🔐 Authentication, Admin RBAC & ডায়নামিক ব্র্যান্ডিং
+
+### ৬.১ Admin Role ও নিরাপত্তা ব্যবস্থা
+এডমিন প্যানেল (`cfhq.chatsfly.com` এবং `/admin/*`) দুই স্তরে সুরক্ষিত:
+1. **Middleware স্তরে ([proxy.ts](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/proxy.ts) + [lib/core/admin-rbac.ts](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/lib/core/admin-rbac.ts)):**
+   - `cfhq` সাবডোমেইনের (`/sign-in`, `/sign-up`, `/api/*`, assets বাদে) সব রুটে `await auth.protect()` বাধ্যতামূলক।
+   - Clerk `sessionClaims.publicMetadata.role` (অথবা `metadata.role`) চেক করা হয় (`admin` বা `super_admin` না হলে মার্চেন্ট ড্যাশবোর্ডে `?error=admin_unauthorized` দিয়ে রিডাইরেক্ট)।
+2. **Server-Side স্তরে ([lib/core/admin-auth.ts](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/lib/core/admin-auth.ts) & [app/(admin)/admin/layout.tsx](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/app/%28admin%29/admin/layout.tsx)):**
+   - `requireAdmin()` (পেজগুলোর জন্য) এবং `requireAdminApi()` (API-এর জন্য) প্রথমে Clerk `publicMetadata.role` এবং এরপর Prisma `User.role` যাচাই করে।
+   - **সাজেশন/পরবর্তী লেয়ার:** ভবিষ্যতে অতিরিক্ত প্রোডাকশন সিকিউরিটির জন্য `cfhq.chatsfly.com`-এর সামনে **Cloudflare Zero Trust Access** (ইমেইল OTP / Allowlist) বসানোর পরিকল্পনা রয়েছে।
+
+### ৬.২ ডায়নামিক ব্র্যান্ডিং ও ফ্যাভিকন ([app/(admin)/admin/branding/page.tsx](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/app/%28admin%29/admin/branding/page.tsx))
+- এডমিন ব্র্যান্ডিং পেজ থেকে রিয়েল-টাইমে সাইটের **Header Logo**, **Footer Logo**, কালার প্যালেট এবং **Favicon** পরিবর্তন, প্রিভিউ এবং রিসেট করা যায়।
+- ডিফল্ট ফ্যাভিকন [public/favicon.ico](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/public/favicon.ico)-তে রয়েছে। কাস্টম ফ্যাভিকন আপলোড করলে [app/layout.tsx](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/app/layout.tsx) SSR-এ `<link rel="icon" href={faviconHref} />` রেন্ডার করে এবং [components/branding-provider.tsx](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/components/branding-provider.tsx) ক্লায়েন্ট সাইডে সাথে সাথে DOM আপডেট করে।
+
+---
+
+## ৭. 📁 বর্তমান ফোল্ডার ও রাউট স্ট্রাকচার
+
+```text
 app/
-├── layout.tsx                        # Global layout (Providers)
-├── globals.css                       # CSS Variables (Tailwind v4 theme variables)
-├── page.tsx                          # Landing page
-├── (auth)/                           # Clerk Authentication Group
-│   ├── sign-in/                      # Clerk sign-in page
-│   └── sign-up/                      # Clerk sign-up page
-├── (root)/                           # Landing Page layout
-│   └── layout.tsx                    # Landing page wrap (renders global Header & Footer)
-└── (dashboard)/                      # SaaS Dashboard Protected Group
-    ├── layout.tsx                    # DashboardLayout (Native shell wrapping DashboardHeader + Sidebar + LimitAlert)
-    └── dashboard/                    # Dashboard base
-        ├── page.tsx                  # Redirect to overview/chatbots
-        ├── _components/              # 🔒 Dashboard global widgets (LimitAlert, etc.)
-        ├── chatbots/
-        │   ├── page.tsx              # Chatbot list
-        │   ├── _components/          # Chatbots list headers & cards
-        │   ├── new/                  # Create chatbot bot page
-        │   └── [chatbotId]/
-        │       ├── edit/             # Edit chatbot settings
-        │       ├── chat/             # Test chatbot
-        │       ├── sources/          # Knowledge base management (PDF, text, crawler)
-        │       ├── integrations/     # Platform integrations (Facebook, WhatsApp)
-        │       ├── analytics/        # Usage analytics
-        │       ├── activity/         # Activity log
-        │       └── compare/          # Model comparison
-        ├── settings/                 # User settings base
-        │   ├── page.tsx              # Settings Page
-        │   ├── _components/          # AccountOverview, BusinessSettings, CurrentPlan, DangerZone
-        │   ├── security/
-        │   │   ├── page.tsx          # Security & Data page
-        │   │   └── _components/      # Authentication, DataExport, DataRetention cards
-        │   └── referrals/
-        │       ├── page.tsx          # Server Database query controller
-        │       └── _components/      # Client ReferralDashboardView, ReferralStats, ReferralHistory, AffiliateBanner
-        ├── usage/                    # Usage stats
-        │   ├── page.tsx              # Usage page
-        │   └── _components/          # Usage history, active agents, performance meters
-        └── payment/                  # Payment checkout and subscription billing
-            ├── page.tsx              # Pricing upgrade selection
-            ├── layout.tsx            # Payment Tab layout
-            └── success/              # Payment confirming page
+├── layout.tsx                        # Root layout (Theme, I18n, Region, Clerk, Branding SSR + Dynamic Favicon)
+├── globals.css                       # Tailwind v4 theme CSS variables (হালকা ও ডার্ক মোড)
+├── (root)/                           # পাবলিক মার্কেটিং পেজ (pricing, tutorial, blog)
+├── (auth)/                           # Clerk Auth (sign-in, sign-up)
+├── (dashboard)/
+│   ├── layout.tsx                    # DashboardLayout (DashboardHeader, Sidebar, BotTabStrip, LiveWidget, Feedback)
+│   └── dashboard/                    # মার্চেন্ট প্যানেল (app.chatsfly.com-এ "/dashboard" ছাড়া ক্লিন URL হিসেবে চলে)
+│       ├── overview/                 # ড্যাশবোর্ড ওভারভিউ ও স্ট্যাটস
+│       ├── inbox/                    # লাইভ Omnichannel Inbox (AI + Human takeover)
+│       ├── aiagents/                 # AI Agents তৈরি, এডিট, চ্যাট টেস্ট, সোর্স, ইন্টিগ্রেশন, অ্যানালিটিক্স
+│       ├── knowledge-base/           # কমন নলেজ বেস ম্যানেজমেন্ট
+│       ├── platforms/                # Facebook, WhatsApp, Instagram, Web Widget কানেকশন
+│       ├── automations/              # রুলস ও ব্রডকাস্ট অটোমেশন
+│       ├── contacts/, leads/, deals/, tasks/, records/  # CRM এবং ডাইনামিক বিজনেস ডেটা
+│       ├── products/, orders/, couriers/, discounts/    # E-Commerce & Fulfillment
+│       ├── usage/, payment/, settings/, setup/          # কোটা, বিলিং (UddoktaPay), সেটিংস ও অনবোর্ডিং
+├── (admin)/
+│   └── admin/                        # এডমিন প্যানেল (cfhq.chatsfly.com-এ "/admin" ছাড়া ক্লিন URL হিসেবে চলে)
+│       ├── page.tsx                  # Admin Dashboard Overview
+│       ├── blog/, contacts/, feedback/                 # কন্টেন্ট ও সাপোর্ট ম্যানেজমেন্ট
+│       ├── workspaces/, users/, bots/                  # প্ল্যাটফর্ম গভর্ন্যান্স
+│       ├── ai-settings/, pricing/, observability/, system/ # AI রেট, প্রাইসিং, লগ ও হেলথ
+│       ├── platforms/, branding/, billing/             # ইন্টিগ্রেশন কনফিগ, ডায়নামিক ব্র্যান্ডিং ও বিলিং
+├── widget/ & p/                      # পাবলিক ওয়েবসাইট চ্যাট উইজেট ও পাবলিক পেজ
+└── api/                              # Next.js API routes (webhooks, internal, cron, admin, merchant, widget)
+
+prisma/schema/                        # Multi-file Prisma 7.8.0 schema (9 PostgreSQL schemas)
+├── base.prisma, auth.prisma, merchant.prisma, automation.prisma
+└── billing.prisma, admin.prisma, crm.prisma, workspaceAi.prisma
+
+public/locales/{en,bn}/               # ২৯টি আলাদা namespace JSON ফাইল (react-i18next)
 ```
 
 ---
 
-## 🎨 Design System
+## ৮. 🤖 নতুন AI Agent-এর জন্য ওয়ার্কিং চেকলিস্ট
 
-- **Color Scheme:** Violet-based (`262° hsl`) — Light + Dark mode
-- **Primary Color:** `hsl(262, 83%, 58%)` — Violet/Purple
-- **Dark Mode:** Very dark violet (`260 50% 4%`)
-- **Components:** shadcn/ui + custom components
-- **Fonts:** Geist Sans + Geist Mono (Next.js built-in)
-- **Animations:** Framer Motion (stagger, fade-in, slide-up)
-- **Icons:** lucide-react v1.11
-
----
-
-## ✅ সম্পন্ন করা হয়েছে (Recently Completed)
-
-- **এন্টারপ্রাইজ ফোল্ডার রিস্ট্রাকচারিং ও অপ্টিমাইজেশন (Enterprise Folder Restructuring & Optimization):**
-  - ড্যাশবোর্ডের সব পেজের কম্পোনেন্টগুলোকে তাদের নিজস্ব প্রাইভেট `_components/` ফোল্ডারে **Colocation Pattern**-এ বিন্যস্ত করা হয়েছে (যেমন: `settings/_components`, `settings/security/_components`, `settings/referrals/_components`, `chatbots/_components`, `usage/_components`, `payments/_components`)।
-  - রুট `/components` ডিরেক্টরি থেকে সমস্ত ডুপ্লিকেট এবং পেজ-নির্দিষ্ট উপাদান সরিয়ে দিয়ে এটিকে শুধুমাত্র বৈশ্বিক এবং ইউনিভার্সাল রিসোর্সের জন্য (যেমন `ui/`, `layout/`) ডেডিকেটেড করা হয়েছে।
-  - ড্যাশবোর্ডের অতিরিক্ত ডুপ্লিকেট লেআউট লেয়ার `AppShell.tsx` মুছে ফেলে এর সমস্ত প্রিমিয়াম লজিক সরাসরি Next.js-এর নেটিভ লেআউট [app/(dashboard)/layout.tsx](file:///d:/Sajid%20Sorker/Programming/Projects/ChatsFlyAI/app/%28dashboard%29/layout.tsx) ফাইলে এন্টারপ্রাইজ স্ট্যান্ডার্ডের `DashboardLayout` হিসেবে যুক্ত করা হয়েছে।
-  - ড্যাশবোর্ডের ন্যাভবার/টপবার অংশটুকুকে আরও মডিউলার করার জন্য সম্পূর্ণ লজিক এবং রেসপনসিভ বোতামসহ একটি কাস্টম কম্পোনেন্ট [components/layout/dashboardHeader.tsx](file:///d:/Sajid%20Sorker/Programming/Projects/ChatsFlyAI/components/layout/dashboardHeader.tsx) ফাইলে স্থানান্তর করা হয়েছে।
-  - অব্যবহৃত এবং ডুপ্লিকেট `components/layout/Header.tsx` ফাইলটি সম্পূর্ণ মুছে ফেলা হয়েছে এবং পাবলিক ল্যান্ডিং পেজের নেভিগেশন বার `PublicNav.tsx` এর নাম পরিবর্তন করে [components/layout/Header.tsx](file:///d:/Sajid%20Sorker/Programming/Projects/ChatsFlyAI/components/layout/Header.tsx) করা হয়েছে।
-  - **টাইপ সেফটি ভেরিফিকেশন:** পুরো রিফ্যাক্টরিং শেষে `npx tsc --noEmit` রান করে ১০০% সফল কমপাইল নিশ্চিত করা হয়েছে।
-- **Library:** i18next + react-i18next
-- **Languages:** English + Bengali (Bangla support)
-- **Toggle:** `LanguageToggle` component আছে
-
----
-
-## ⚙️ Environment Variables
-
-| Variable | কাজ |
-|----------|-----|
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk auth |
-| `CLERK_SECRET_KEY` | Clerk server auth |
-| `CLERK_WEBHOOK_SECRET` | Clerk webhook verify |
-| `DATABASE_URL` | Neon PostgreSQL |
-| `OPENROUTER_API_KEY` | LLM + Embedding |
-| `UDDOKTAPAY_API_KEY` | BDT payment gateway (server) |
-| `UDDOKTAPAY_API_BASE` | UddoktaPay API base (sandbox/live) |
-
----
-
-## ✅ যা ভালোভাবে আছে
-
-- ✅ App Router structure সঠিক
-- ✅ Clerk auth + middleware সঠিকভাবে implemented
-- ✅ RAG pipeline (chunk + embed + semantic search) কাজ করছে
-- ✅ Dual payment gateway (USD + BDT) আছে
-- ✅ Referral system schema আছে
-- ✅ Dark/Light mode আছে
-- ✅ i18n support আছে
-- ✅ Knowledge base (file/text/website) সব টাইপ supported
-- ✅ Facebook Meta API Integration করা আছে
- 
- ---
- 
- ## 🤖 n8n Hybrid Backend (Low-code Automation)
- 
- ### আর্কিটেকচার:
- বর্তমানে প্ল্যাটফর্মটি একটি **Hybrid Architecture** অনুসরণ করছে। 
- - **Frontend (Next.js):** ইউজার ইন্টারফেস, অথেন্টিকেশন (Clerk), এবং পেমেন্ট ম্যানেজমেন্ট।
- - **Automation Backend (n8n):** জটিল প্ল্যাটফর্ম ইন্টিগ্রেশন এবং ফাইল ইনজেশন।
- 
- ### n8n ব্যবহারের উদ্দেশ্য:
- 1. **Dynamic Platform Routing:** একটি মাত্র n8n workflow দিয়ে হাজার হাজার চ্যাটবটের ফেসবুক/হোয়াটসঅ্যাপ মেসেজ হ্যান্ডেল করা (PostgreSQL Lookup এর মাধ্যমে)।
- 2. **Advanced Knowledge Ingest:** ভারি ফাইল (Excel, CSV, Large PDF) পার্স করার কাজ n8n-এ অফলোড করা, যা নেক্সট জেএস সার্ভারের লোড কমায়।
- 3. **Activity Synchronization:** n8n সরাসরি `ChatMessage` টেবিলে ডেটা ইনসার্ট করে ফ্রন্টএন্ডের সাথে সিঙ্কে থাকে।
- 
- ### টেস্টিং এনভায়রনমেন্ট:
- - **n8n Facebook (Test):** কোড মডিফাই না করে আলাদা ভাবে n8n এর মাধ্যমে চ্যাট অটোমেশন পরীক্ষা করার জন্য তৈরি করা হয়েছে।
- - **n8n Source Ingest:** সরাসরি n8n-এ ফাইল পাঠিয়ে ভেক্টর এম্বেডিং করার জন্য একটি ডেডিকেটেড `N8nSourceUploader` কম্পোনেন্ট তৈরি করা হয়েছে।
-
-## ⚠️ যা এখনও অসম্পূর্ণ / উন্নত করার সুযোগ আছে
-
-- ⚠️ WhatsApp/Instagram/Website Widget — প্রকৃত Meta API integration নেই (UI আছে মাত্র)
-- ⚠️ `CLERK_WEBHOOK_SECRET` — `.env`-এ empty
-- ⚠️ শুধু 2টি LLM model available (আরও যোগ করা যায়)
-- [x] **Functional Usage Dashboard:** ডাইনামিক ডেট ফিল্টারিং (২৪ ঘণ্টা, ৩০ দিন, কাস্টম) এবং মডুলার কম্পোনেন্ট আর্কিটেকচার।
-- [x] **API-Level Plan Enforcement:** চ্যাটবট এবং ইন্টিগ্রেশন লিমিট (Starter: Facebook only) ব্যাকএন্ডে এনফোর্স করা হয়েছে।
-- [x] **Subscription Management:** ইউজারদের জন্য পেমেন্ট পেজে প্ল্যান ক্যানসেল এবং অটোমেটিক ডাউনগ্রেড সুবিধা।
-- [x] **Global Agent Rules:** `AGENTS.md` এর মাধ্যমে প্রজেক্টের ডিজাইন এবং কোডিং গাইডলাইন ফিক্সড করা হয়েছে।
-- [x] **Payment Layout Redesign:** হোয়াইড লেআউট এবং হরিজন্টাল ট্যাব সিস্টেম।
-- [x] **Global Toast System:** `sonner` এর মাধ্যমে সব অ্যাকশনে (Connect/Delete/Save) সুন্দর নোটিফিকেশন।
-- [x] **Custom Confirm Modal:** ব্রাউজারের পপ-আপ সরিয়ে প্রফেশনাল মডাল উইন্ডো।
-- [x] **Meta Health Tracking:** টোকেন এরর হ্যান্ডলিং এবং ইউজারকে প্রো-অ্যাক্টিভ নোটিফাই করা।
-- [x] **Activity UI Redesign:** প্রিমিয়াম চ্যাট ইন্টারফেস এবং সেশন ম্যানেজমেন্ট।
-- [x] **Advanced Analytics:** চ্যাটবটের পারফরম্যান্স ও ইউজার সেন্টিমেন্ট অ্যানালাইসিস (ChatSession মডেলের মাধ্যমে)।
-- [x] **Referral System:** রেফারেল লজিক এবং রিওয়ার্ড ডিস্ট্রিবিউশন (Subscribed রেফারেল-এর জন্য +৫০০ মেসেজ বোনাস) এখন পুরোপুরি কার্যকর।
-- [x] **Usage Logs & Quota:** `AIUsageLog` মডেলের মাধ্যমে প্রতি মেসেজের কস্ট এবং টোকেন ক্যালকুলেশন ট্র্যাকিং।
-
-
-
----
-
-### Cloudflare Tunnel Command:
-`npx cloudflared tunnel --url http://localhost:3000`
-`npx cloudflared tunnel --url http://127.0.0.1:3000`
-
+এই প্রজেক্টে কাজ করার সময় নিচের নিয়মগুলো অবশ্যই অনুসরণ করুন:
+1. **কমিউনিকেশন ও কমেন্ট:** ইউজারের সাথে **বাংলায়** সংক্ষিপ্ত ও পয়েন্ট-টু-পয়েন্ট কথা বলুন; কিন্তু কোডের ভেতরের সব কমেন্ট **ইংরেজিতে** লিখুন।
+2. **থিম ও ডিজাইন:** কোনো হার্ড-কোডেড রঙ (যেমন `bg-blue-500`) ব্যবহার করবেন না — সর্বদা `globals.css`-এর CSS Variable (`bg-background`, `bg-card`, `text-foreground`, `border-border`) এবং Tailwind CSS v4 ব্যবহার করুন।
+3. **i18n (Localized JSON):** নতুন টেক্সট যোগ করলে `public/locales/en/*.json` এবং `public/locales/bn/*.json` উভয় ফাইলেই যোগ করুন (বাংলায় টেকনিক্যাল শব্দ যেমন `Dashboard`, `AI Agent`, `Ticket` ইংরেজিতে রাখুন)।
+4. **রাউটিং সচেতনতা:** মার্চেন্ট ড্যাশবোর্ডে কাজ করলে `app.chatsfly.com`-এর ক্লিন URL (`/overview`) এবং `dev.chatsfly.com`-এর `/dashboard/overview` — দুটিতেই যেন Active state ও নেভিগেশন কাজ করে তা নিশ্চিত করুন। একইভাবে এডমিন প্যানেলে `cfhq.chatsfly.com`-এর ক্লিন URL এবং `dev.chatsfly.com/admin`-এর সামঞ্জস্য বজায় রাখুন।
+5. **QA ও টেস্টিং:** যেকোনো কোড পরিবর্তনের পর নিচের কমান্ডগুলো চালিয়ে পাস নিশ্চিত করুন:
+   - `npx vitest run`
+   - `npx next lint` (অথবা `npm run lint`)
+   - `npx tsc --noEmit`
+   - `npm run dev` (প্রয়োজনে ডেভ সার্ভার যাচাই)
+6. **Git Push নিষেধাজ্ঞা:** কাজ শেষে পরিবর্তনগুলো লোকালি `dev` (বা ফিচার ব্রাঞ্চে) কমিট করুন, তবে ইউজার স্পষ্টভাবে না বললে **কখনোই `git push` করবেন না**।
