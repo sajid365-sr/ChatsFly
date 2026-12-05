@@ -43,14 +43,39 @@ export interface CatalogModelShape {
   id: string;
   isMerchantActive?: boolean;
   isDeprecated?: boolean;
+  /**
+   * Internal/staff-only model. It must still be `isMerchantActive` to be
+   * offered at all; this flag removes it from the merchant catalogue while
+   * leaving it available to accounts whose role is internal
+   * (`lib/core/admin-rbac.ts` → `isInternalRole`).
+   */
+  isInternalOnly?: boolean;
 }
 
 export function isActiveModel(model: CatalogModelShape): boolean {
   return model.isMerchantActive === true && model.isDeprecated !== true;
 }
 
+/** A model a normal merchant may see and choose. */
+export function isMerchantVisibleModel(model: CatalogModelShape): boolean {
+  return isActiveModel(model) && model.isInternalOnly !== true;
+}
+
+/** A model visible to this caller, based on internal-access status. */
+export function isModelVisibleTo(
+  model: CatalogModelShape,
+  options: { internal: boolean }
+): boolean {
+  return isActiveModel(model) && (options.internal || model.isInternalOnly !== true);
+}
+
+/**
+ * Merchant-visible active models only — internal-only rows intentionally do
+ * not count toward `MIN_ACTIVE_MODELS`. Otherwise an admin could satisfy the
+ * "at least 5 choices" rule with models merchants can never see.
+ */
 export function countActiveModels(models: CatalogModelShape[]): number {
-  return models.filter(isActiveModel).length;
+  return models.filter(isMerchantVisibleModel).length;
 }
 
 // ─── যাচাই ────────────────────────────────────────────────────────────────────
@@ -89,7 +114,7 @@ export function validateModelCatalog(input: {
     // ক্যাটালগে নেই → বাইরের পরিবর্তন, আটকানো হবে না (উপরের নোট দেখুন)।
     if (!model) continue;
 
-    if (!isActiveModel(model)) {
+    if (!isMerchantVisibleModel(model)) {
       return { code: "preset-inactive", presetLabel: PRESET_LABELS[key], modelId };
     }
   }
@@ -137,6 +162,8 @@ export interface SeedModel {
   completionPrice: number;
   credits: number;
   isMerchantActive: boolean;
+  /** Staff-only model; excluded from the merchant catalogue. */
+  isInternalOnly?: boolean;
   contextWindow: number;
   maxTokens: number;
   temperature: number;

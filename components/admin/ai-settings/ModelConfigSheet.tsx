@@ -34,6 +34,8 @@ export interface OpenRouterModelConfig extends CatalogModelShape {
    *    হিসাব তৃতীয় একটা "জানা নেই" অবস্থা নিয়ে ভাবতে বাধ্য হত, যা আসলে নেই।
    */
   isMerchantActive: boolean;
+  /** Staff-only model — hidden from merchants, available to internal roles. */
+  isInternalOnly?: boolean;
   isManualOverride?: boolean;
   contextWindow: number;
   maxTokens: number;
@@ -195,8 +197,48 @@ export function ModelConfigSheet({
                   if (onRequestMerchantActiveChange && !onRequestMerchantActiveChange(checked)) {
                     return;
                   }
-                  setFormData({ ...formData, isMerchantActive: checked });
+                  setFormData({
+                    ...formData,
+                    isMerchantActive: checked,
+                  });
                 }}
+              />
+            </div>
+
+            {/* ── Internal Only Toggle ──
+                ⚠️ Meaning: the model stays "Merchant Active" structurally (it
+                must be active to be offered at all), but is removed from the
+                merchant catalogue. Only accounts whose role is `internal`
+                (or admins) can see and select it. Enabling this therefore
+                forces Merchant Active on. Turning Merchant Active off later
+                keeps this flag — the model is hidden from everyone meanwhile,
+                and the admin's staff-only decision survives a temporary pause. */}
+            <div className="flex items-center justify-between gap-2 p-4 rounded-xl border border-primary/10 bg-card">
+              <div>
+                <Label
+                  className={
+                    isDeprecated
+                      ? "text-xs font-medium text-muted-foreground"
+                      : "text-xs font-medium cursor-pointer"
+                  }
+                >
+                  {t("aiSettings.configSheet.internalOnlyLabel")}
+                </Label>
+                <p className="text-[10px] text-muted-foreground">
+                  {t("aiSettings.configSheet.internalOnlyHint")}
+                </p>
+              </div>
+              <Switch
+                checked={formData.isInternalOnly === true}
+                disabled={isDeprecated}
+                onCheckedChange={(checked) =>
+                  setFormData({
+                    ...formData,
+                    isInternalOnly: checked,
+                    // An internal-only model must remain active internally.
+                    isMerchantActive: checked ? true : formData.isMerchantActive,
+                  })
+                }
               />
             </div>
 

@@ -6,7 +6,8 @@ import { getGeminiEmbeddings } from "@/lib/ai/embeddings";
 import { getContext } from "@/lib/ai/rag";
 import { callModel } from "@/lib/ai/gateway";
 import { aiErrorResponse } from "@/lib/ai/gateway-http";
-import { getDisplayModelLabel, getLiveChatModels, getOpenRouterModel } from "@/lib/ai/chat-models";
+import { getDisplayModelLabel, getLiveChatModels, getOpenRouterModel, isInternalOnlyModelId } from "@/lib/ai/chat-models";
+import { canUseInternalModels } from "@/lib/core/internal-access";
 import { checkProModeAccess, toDeniedResponse } from "@/lib/ai/plan-model-access";
 import type { Region } from "@/lib/core/region";
 import { getModelTier } from "@/lib/domain/credit-config";
@@ -119,9 +120,12 @@ export async function POST(
     //
     //    ক্লায়েন্টের body-তে ভরসা না করে এখানে যাচাই করা অপরিহার্য — curl দিয়ে
     //    যেকোনো চারটা মডেল পাঠানো যেত, আর response-টা ফেরতও আসত।
-    const denied = toDeniedResponse(
-      checkProModeAccess(user.plan, (user.region || "bd") as Region)
-    );
+    const internalModelAccess = await canUseInternalModels();
+    const denied = internalModelAccess
+      ? null
+      : toDeniedResponse(
+          checkProModeAccess(user.plan, (user.region || "bd") as Region)
+        );
     if (denied) return denied;
 
     // ⚠️ মডেল-তালিকা ও preset DB থেকে **একবারই** পড়া হয়, তারপর শুধু ব্যবহার।
@@ -129,6 +133,21 @@ export async function POST(
     const modelIds = await Promise.all(
       requested.map((entry) => getOpenRouterModel(entry.provider, entry.model))
     );
+
+    // Model ids arrive straight from the client body, so staff-only rows need
+    // the same write-boundary check as the chatbot save routes.
+    if (
+      !internalModelAccess &&
+      (await Promise.all(modelIds.map(isInternalOnlyModelId))).some(Boolean)
+    ) {
+      return NextResponse.json(
+        {
+          error: "This model is reserved for internal use.",
+          code: "INTERNAL_MODEL_FORBIDDEN",
+        },
+        { status: 403 }
+      );
+    }
 
     // ⚠️ `credit-resolver.ts` থেকে — admin override ও টেস্ট গুণক দুটোই ভেতরে
     const creditsRequired = (await resolveCompareCredits(modelIds)).credits;

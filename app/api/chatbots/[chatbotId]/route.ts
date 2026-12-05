@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { db } from "@/lib/core/db";
-import { normalizeChatModel, resolveModelForPlan } from "@/lib/ai/chat-models";
+import { normalizeChatModel, resolveModelForPlan, isInternalOnlyModelId } from "@/lib/ai/chat-models";
 import { toDeniedResponse } from "@/lib/ai/plan-model-access";
+import { canUseInternalModels } from "@/lib/core/internal-access";
 import type { Region } from "@/lib/core/region";
 import { translateToEnglish } from "@/lib/ai/translation";
 import { compilePrompt } from "@/lib/ai/prompt-assembler";
@@ -125,15 +126,31 @@ export async function PUT(
         return NextResponse.json({ error: "User not found" }, { status: 404 });
       }
 
-      const denied = toDeniedResponse(
-        await resolveModelForPlan(
-          promptMode || "",
-          model,
-          user.plan,
-          (user.region || "bd") as Region
-        )
+      const internalModelAccess = await canUseInternalModels();
+      const planResolution = await resolveModelForPlan(
+        promptMode || "",
+        model,
+        user.plan,
+        (user.region || "bd") as Region,
+        { internal: internalModelAccess }
       );
+      const denied = toDeniedResponse(planResolution);
       if (denied) return denied;
+
+      // Staff-only models are hidden from the merchant catalogue, but a direct
+      // API call could still name one. Enforce at the write boundary.
+      if (
+        (await isInternalOnlyModelId(planResolution.config.modelId)) &&
+        !internalModelAccess
+      ) {
+        return NextResponse.json(
+          {
+            error: "This model is reserved for internal use.",
+            code: "INTERNAL_MODEL_FORBIDDEN",
+          },
+          { status: 403 }
+        );
+      }
     }
 
     // Status can be updated freely as paused chatbots are already counted towards the limit

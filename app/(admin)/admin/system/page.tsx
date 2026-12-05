@@ -32,6 +32,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { FeatureFlagsPanel } from "@/components/admin/system/FeatureFlagsPanel";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 interface HealthData {
@@ -527,6 +528,9 @@ export default function AdminSystemHealthPage() {
           </div>
         </div>
       </motion.div>
+
+      {/* ── Feature Flags ── */}
+      <FeatureFlagsPanel />
     </div>
   );
 }

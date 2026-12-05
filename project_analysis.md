@@ -1,6 +1,6 @@
 # 🔍 ChatsFly — প্রজেক্ট আর্কিটেকচার, ইনফ্রাস্ট্রাকচার ও বর্তমান স্ট্যাটাস গাইডলাইন
 
-> **AI Agent-দের জন্য নোট:** প্রজেক্টে যেকোনো কাজ শুরু করার আগে এই ফাইল এবং [AGENTS.md](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/AGENTS.md) ভালোভাবে পড়ে নিন। এখানে বর্তমান কোডবেস, Hostinger VPS + Coolify ডিপ্লয়মেন্ট, `main`/`dev` ব্রাঞ্চিং, সাবডোমেইন রাউটিং (`proxy.ts`), এবং সিকিউরিটি কনফিগারেশনের সম্পূর্ণ ও আপ-টু-ডেট চিত্র দেওয়া আছে।
+> **ডকুমেন্ট পরিচিতি:** এই ফাইলে ChatsFly প্রজেক্টের সম্পূর্ণ আর্কিটেকচার, Hostinger VPS + Coolify ইনফ্রাস্ট্রাকচার, ব্রাঞ্চিং, সাবডোমেইন রাউটিং (`proxy.ts`) এবং ফিচারসমূহের বিবরণ দেওয়া আছে। ডেভেলপমেন্ট ও কোডিং নির্দেশিকার জন্য দেখুন [AGENTS.md](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/AGENTS.md)।
 
 ---
 
@@ -78,6 +78,12 @@ VPS-এর RAM সাশ্রয় করতে একই **PGVector 18** Postgre
 1. **`dev` ব্রাঞ্চ:** প্রাইমারি ডেভেলপমেন্ট ও স্টেজিং ব্রাঞ্চ। নতুন ফিচার তৈরি করতে হলে `dev` থেকে ফিচার ব্রাঞ্চ তৈরি করে কাজ শেষ করে `dev`-এ মার্জ করতে হয়। `dev`-এ কোড পুশ হলে Coolify-এর **ChatsFly (Dev)** (`dev.chatsfly.com`) আপডেট হয়।
 2. **`main` ব্রাঞ্চ:** প্রোডাকশন ব্রাঞ্চ। `dev` ব্রাঞ্চে সবকিছু টেস্ট ও ভেরিফাই করার পর GitHub-এ **Pull Request (PR)**-এর মাধ্যমে `dev` ➔ `main` মার্জ করা হয়। `main` আপডেট হলে **ChatsFly (Live)** (`chatsfly.com`, `app.`, `cfhq.`) ডিপ্লয় হয়।
 3. **Strict No-Auto-Push Rule ([AGENTS.md](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/AGENTS.md)):** কোনো AI Agent কাজ বা টেস্ট শেষে **কখনোই নিজ থেকে `git push` চালাবে না**। সবসময় লোকালি কমিট করে ইউজারকে জানাবে; ইউজার নিজে পুশ করবেন অথবা স্পষ্ট নির্দেশ দিলে পুশ করা যাবে।
+
+4. **Branch Taxonomy ও Environment Rule:**
+   - `main` = production (protected, PR-only), `dev` = staging/integration (protected, সবসময় deployable)।
+   - `feature/<name>` — `dev` থেকে; অসম্পূর্ণ কাজ এখানে থাকে, `dev`-এ জমে না। `hotfix/<name>` — `main` থেকে; `main`-এ PR তারপর `dev`-এ back-merge।
+   - **Branch by task, not by environment:** environment-ভিত্তিক পার্থক্য `APP_ENV` + env vars-এ; admin/team-only সুবিধা `internal` role-এ; shipped-but-dark feature `PlatformSetting`-ভিত্তিক feature flag-এ। Code `main`-এ disabled অবস্থায় যেতে পারে, কিন্তু unfinished code `dev`-এ যাবে না।
+   - CI (`.github/workflows/ci.yml`): প্রতিটি PR-তে `vitest`, `lint`, `tsc` বাধ্যতামূলক।
 
 ---
 
@@ -157,19 +163,3 @@ prisma/schema/                        # Multi-file Prisma 7.8.0 schema (9 Postgr
 
 public/locales/{en,bn}/               # ২৯টি আলাদা namespace JSON ফাইল (react-i18next)
 ```
-
----
-
-## ৮. 🤖 নতুন AI Agent-এর জন্য ওয়ার্কিং চেকলিস্ট
-
-এই প্রজেক্টে কাজ করার সময় নিচের নিয়মগুলো অবশ্যই অনুসরণ করুন:
-1. **কমিউনিকেশন ও কমেন্ট:** ইউজারের সাথে **বাংলায়** সংক্ষিপ্ত ও পয়েন্ট-টু-পয়েন্ট কথা বলুন; কিন্তু কোডের ভেতরের সব কমেন্ট **ইংরেজিতে** লিখুন।
-2. **থিম ও ডিজাইন:** কোনো হার্ড-কোডেড রঙ (যেমন `bg-blue-500`) ব্যবহার করবেন না — সর্বদা `globals.css`-এর CSS Variable (`bg-background`, `bg-card`, `text-foreground`, `border-border`) এবং Tailwind CSS v4 ব্যবহার করুন।
-3. **i18n (Localized JSON):** নতুন টেক্সট যোগ করলে `public/locales/en/*.json` এবং `public/locales/bn/*.json` উভয় ফাইলেই যোগ করুন (বাংলায় টেকনিক্যাল শব্দ যেমন `Dashboard`, `AI Agent`, `Ticket` ইংরেজিতে রাখুন)।
-4. **রাউটিং সচেতনতা:** মার্চেন্ট ড্যাশবোর্ডে কাজ করলে `app.chatsfly.com`-এর ক্লিন URL (`/overview`) এবং `dev.chatsfly.com`-এর `/dashboard/overview` — দুটিতেই যেন Active state ও নেভিগেশন কাজ করে তা নিশ্চিত করুন। একইভাবে এডমিন প্যানেলে `cfhq.chatsfly.com`-এর ক্লিন URL এবং `dev.chatsfly.com/admin`-এর সামঞ্জস্য বজায় রাখুন।
-5. **QA ও টেস্টিং:** যেকোনো কোড পরিবর্তনের পর নিচের কমান্ডগুলো চালিয়ে পাস নিশ্চিত করুন:
-   - `npx vitest run`
-   - `npx next lint` (অথবা `npm run lint`)
-   - `npx tsc --noEmit`
-   - `npm run dev` (প্রয়োজনে ডেভ সার্ভার যাচাই)
-6. **Git Push নিষেধাজ্ঞা:** কাজ শেষে পরিবর্তনগুলো লোকালি `dev` (বা ফিচার ব্রাঞ্চে) কমিট করুন, তবে ইউজার স্পষ্টভাবে না বললে **কখনোই `git push` করবেন না**।

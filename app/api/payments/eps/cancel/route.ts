@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { auth } from "@clerk/nextjs/server";
 import { db } from "@/lib/core/db";
+import {
+  buildEpsMetadata,
+  isEpsAmountMatch,
+  isEpsConfigured,
+  verifyEpsTransaction,
+} from "@/lib/services/eps";
 
 /**
  * EPS Cancel / Fail redirect handler
@@ -19,7 +25,6 @@ export async function GET(req: Request) {
       searchParams.get("tran_id") ||
       searchParams.get("transaction_id") ||
       searchParams.get("invoice");
-    const reason = searchParams.get("reason") || "cancel";
     const { userId } = await auth();
 
     if (!tranId && !userId) {
@@ -28,48 +33,85 @@ export async function GET(req: Request) {
       );
     }
 
-    // Transaction খোঁজো এবং cancel করো
-    let tx = null;
-
-    if (tranId) {
-      tx = await db.paymentTransaction.findFirst({
-        where: {
-          sessionId: tranId,
-          ...(userId ? { userId } : {}),
-        },
-      });
+    if (!tranId) {
+      return NextResponse.redirect(
+        new URL("/dashboard/payment/history", req.url)
+      );
     }
 
-    if (!tx && userId) {
-      tx = await db.paymentTransaction.findFirst({
-        where: {
-          userId,
-          gateway: "eps",
-          status: "pending",
-        },
-        orderBy: { createdAt: "desc" },
-      });
+    const tx = await db.paymentTransaction.findFirst({
+      where: {
+        sessionId: tranId,
+        ...(userId ? { userId } : {}),
+      },
+    });
+
+    let resultStatus: "complete" | "failed" | "cancelled" | "pending" = "pending";
+    if (
+      tx &&
+      (tx.status === "pending" || tx.paymentStatus === "initiated") &&
+      isEpsConfigured("production")
+    ) {
+      try {
+        const verification = await verifyEpsTransaction(tranId, "production");
+        resultStatus = verification.status;
+        const metadata = {
+          ...(isJsonObject(tx.metadata) ? tx.metadata : {}),
+          ...buildEpsMetadata(verification.raw),
+        };
+
+        if (
+          verification.status === "complete" &&
+          isEpsAmountMatch(verification.raw.TotalAmount, tx.amount)
+        ) {
+          const successUrl = new URL("/dashboard/payment/success", req.url);
+          successUrl.searchParams.set("gateway", "eps");
+          successUrl.searchParams.set("tran_id", tranId);
+          return NextResponse.redirect(successUrl);
+        }
+
+        if (
+          verification.status === "failed" ||
+          verification.status === "cancelled" ||
+          (verification.status === "complete" &&
+            !isEpsAmountMatch(verification.raw.TotalAmount, tx.amount))
+        ) {
+          const status =
+            verification.status === "complete" ? "failed" : verification.status;
+          await db.paymentTransaction.update({
+            where: { id: tx.id },
+            data: {
+              status,
+              paymentStatus: status,
+              ...(verification.status === "complete"
+                ? {
+                    failureReason:
+                      "EPS verified an amount that does not match the order.",
+                    failureCode: "EPS_AMOUNT_MISMATCH",
+                  }
+                : {}),
+              metadata,
+            },
+          });
+          resultStatus = status;
+        }
+      } catch (verificationError) {
+        console.error("[EPS_CANCEL_VERIFY_ERROR]", verificationError);
+      }
     }
 
-    if (tx && (tx.status === "pending" || tx.paymentStatus === "initiated")) {
-      const meta = isJsonObject(tx.metadata) ? tx.metadata : {};
-      await db.paymentTransaction.update({
-        where: { id: tx.id },
-        data: {
-          status: "cancelled",
-          paymentStatus: "cancelled",
-          metadata: {
-            ...meta,
-            eps_cancel_reason: reason,
-            cancelled_at: new Date().toISOString(),
-          },
-        },
-      });
-      console.log("[EPS_CANCEL] Transaction cancelled:", tx.sessionId, reason);
+    const historyUrl = new URL("/dashboard/payment/history", req.url);
+    if (resultStatus === "cancelled") {
+      historyUrl.searchParams.set("cancelled", "true");
+    } else if (resultStatus === "failed") {
+      historyUrl.searchParams.set("failed", "true");
+    }
+    if (tx) {
+      console.log("[EPS_CANCEL] Callback checked:", tx.sessionId, resultStatus);
     }
 
     return NextResponse.redirect(
-      new URL("/dashboard/payment/history?cancelled=true", req.url)
+      historyUrl
     );
   } catch (error) {
     console.error("[EPS_CANCEL_ERROR]", error);

@@ -3,8 +3,9 @@ import { auth } from "@clerk/nextjs/server";
 import { db } from "@/lib/core/db";
 import { getOwnedChatbot } from "@/lib/domain/chatbot-access";
 import { resolveReplyCredits } from "@/lib/ai/credit-resolver";
-import { resolveModelForPlan } from "@/lib/ai/chat-models";
+import { resolveModelForPlan, isInternalOnlyModelId } from "@/lib/ai/chat-models";
 import { toDeniedResponse } from "@/lib/ai/plan-model-access";
+import { canUseInternalModels } from "@/lib/core/internal-access";
 import type { Region } from "@/lib/core/region";
 import { compilePrompt, type CustomSchemaSummary } from "@/lib/ai/prompt-assembler";
 import { chargeUsage } from "@/lib/ai/charge-usage";
@@ -51,11 +52,13 @@ export async function POST(
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
+    const internalModelAccess = await canUseInternalModels();
     const resolved = await resolveModelForPlan(
       bot.promptMode,
       bot.model,
       user.plan,
-      (user.region || "bd") as Region
+      (user.region || "bd") as Region,
+      { internal: internalModelAccess }
     );
 
     // এখানেই সেই জায়গা যেখানে আগে চুপচাপ Fast-এ নেমে যাওয়া হত। এখন না —
@@ -67,6 +70,22 @@ export async function POST(
     //    একমাত্র জায়গা এই রুট, কারণ n8n-এর আসল উত্তর এখান থেকেই যায়।
     const denied = toDeniedResponse(resolved);
     if (denied) return denied;
+
+    // Staff-only models are not selectable by merchants. Enforce here too, so
+    // a chatbot saved before an internal-only flag was added cannot keep being
+    // exercised from the dashboard by a non-internal owner.
+    if (
+      (await isInternalOnlyModelId(resolved.config.modelId)) &&
+      !internalModelAccess
+    ) {
+      return NextResponse.json(
+        {
+          error: "This model is reserved for internal use.",
+          code: "INTERNAL_MODEL_FORBIDDEN",
+        },
+        { status: 403 }
+      );
+    }
 
     const model = resolved.config.modelId;
 

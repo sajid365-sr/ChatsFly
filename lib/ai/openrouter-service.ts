@@ -52,6 +52,12 @@ export type ChatModelConfig = {
   note?: string;
   contextLength?: number;
   created?: number;
+  /**
+   * Staff-only catalogue row. Execution paths still resolve it (an internal
+   * merchant's saved bot must keep answering), but merchant-facing lists and
+   * tier-preset fallbacks must exclude it.
+   */
+  isInternalOnly?: boolean;
 };
 
 export type ResolvedModelConfig = {
@@ -432,6 +438,7 @@ export async function getActiveMerchantModelsFromDb(): Promise<ChatModelConfig[]
           credits: m.credits || 1,
           note: `${m.tier || "Standard"} • ${m.credits || 1} credit${(m.credits || 1) > 1 ? "s" : ""}`,
           contextLength: m.contextWindow || 128000,
+          isInternalOnly: m.isInternalOnly === true,
         };
       });
   } catch (error) {
@@ -440,6 +447,41 @@ export async function getActiveMerchantModelsFromDb(): Promise<ChatModelConfig[]
     // লাইভ ক্যাটালগ বসিয়ে দিলে বন্ধ করা মডেলও merchant-এর কাছে চলে যেত,
     // তাই খালি লিস্ট ফেরত দেওয়া হয় (null নয় — null মানে "bootstrap করো")।
     return [];
+  }
+}
+
+/**
+ * Is this exact catalogue model marked staff-only?
+ *
+ * Used at the *selection* boundaries (chatbot create/update, dashboard test
+ * chat) so a merchant cannot pick an internal-only model by calling the API
+ * directly. Execution paths stay permissive on purpose: the bot owner was
+ * already authorised when the model was saved, and a customer's widget must
+ * keep answering with a model that was legitimately configured.
+ *
+ * Infrastructure errors return `false` (not staff-only): an outage must not
+ * turn normal model saves into "reserved for internal use" errors. An unknown
+ * id also returns `false` — the normal catalogue/alias resolution has already
+ * run and skipped it.
+ */
+export async function isInternalOnlyModelId(modelId: string): Promise<boolean> {
+  const requested = String(modelId ?? "").trim();
+  if (!requested) return false;
+
+  try {
+    const setting = await db.platformSetting.findUnique({
+      where: { key: "ai_credit_rules" },
+    });
+    const value = setting?.value as Record<string, unknown> | null | undefined;
+    if (!Array.isArray(value?.models)) return false;
+
+    const found = (value.models as Array<{ id?: string; isInternalOnly?: boolean }>).find(
+      (model) => model?.id === requested
+    );
+    return found?.isInternalOnly === true;
+  } catch (error) {
+    console.error("[INTERNAL_ONLY_MODEL_CHECK]", error);
+    return false;
   }
 }
 
@@ -567,6 +609,10 @@ export async function buildDynamicTierMap(
   //    merchant route-এ আর খালি লিস্ট আসে না (admin panel কমপক্ষে
   //    `MIN_ACTIVE_MODELS`-টা মডেল অন রাখতে বাধ্য করে), আর ধরলেও সত্যিকারের
   //    খালি উত্তরটা চাপা দেওয়া উচিত নয়।
+  // Fast / Smart / Genius are platform-wide presets paid for by every plan, so
+  // they must never resolve to a staff-only row. Filtering here protects both
+  // the admin-selected preset (validated elsewhere) and the tier fallback.
+  const selectable = models.filter((model) => model.isInternalOnly !== true);
   const presets = await getQuickSetupPresets();
 
   // admin-এর বাছা মডেলই আগে। সেটা তালিকায় না থাকলে (নিষ্ক্রিয়/ডিপ্রিকেট)
@@ -574,10 +620,10 @@ export async function buildDynamicTierMap(
   const pickTier = (key: DynamicTierKey) => {
     const presetId = presets?.[`${key}Model` as keyof QuickSetupPresets];
     const fromPreset = presetId
-      ? models.find((model) => model.openRouterModel === presetId)
+      ? selectable.find((model) => model.openRouterModel === presetId)
       : undefined;
 
-    return fromPreset ?? pickPreferredModel(models, TIER_FALLBACK_IDS[key], TIER_FALLBACK_TIER[key]);
+    return fromPreset ?? pickPreferredModel(selectable, TIER_FALLBACK_IDS[key], TIER_FALLBACK_TIER[key]);
   };
 
   const [fast, smart, genius] = await Promise.all([
@@ -589,14 +635,21 @@ export async function buildDynamicTierMap(
   return { fast, smart, genius };
 }
 
-export async function getOpenRouterModelPayload(): Promise<OpenRouterModelPayload> {
-  const models = await getTrustedOpenRouterModels();
+export async function getOpenRouterModelPayload(
+  options: { includeInternalOnly?: boolean } = {}
+): Promise<OpenRouterModelPayload> {
+  const allModels = await getTrustedOpenRouterModels();
+  const models = options.includeInternalOnly
+    ? allModels
+    : allModels.filter((model) => model.isInternalOnly !== true);
   const rules = await getCreditRules();
 
   return {
     models,
     grouped: groupOpenRouterModels(models),
-    tiers: await buildDynamicTierMap(models),
+    // Tiers are platform presets; `buildDynamicTierMap` filters staff-only rows
+    // itself, so they stay safe even when the caller saw the internal list.
+    tiers: await buildDynamicTierMap(allModels),
     testChatMultiplier: rules.testChatMultiplier,
   };
 }

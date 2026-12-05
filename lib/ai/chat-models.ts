@@ -10,6 +10,7 @@ import {
   buildDynamicTierMap,
   getDynamicModelTier,
   getTrustedOpenRouterModels,
+  isInternalOnlyModelId,
   type ChatModelConfig,
   type DynamicTierKey,
   type ResolvedModelConfig,
@@ -17,6 +18,7 @@ import {
 } from "@/lib/ai/openrouter-service";
 
 export type { ChatModelConfig, ResolvedModelConfig, TierOption };
+export { isInternalOnlyModelId };
 
 export const LEGACY_CHAT_MODELS: ChatModelConfig[] = [
   {
@@ -216,13 +218,20 @@ export async function resolveModelForPlan(
   promptMode: string,
   selectedTierOrModel: string,
   plan: string,
-  region: Region
+  region: Region,
+  options: { internal?: boolean } = {}
 ): Promise<PlanModelResolution> {
   const config = await resolveModelConfig(promptMode, selectedTierOrModel);
 
   // Simple মোড কেবল Starter-এর জন্য নয় — **সবার** জন্য খোলা। তাই এখানে
   // plan দেখার কিছু নেই; তালাটা কেবল Pro-র গায়ে।
-  if (promptMode !== "pro") return { status: "allowed", config };
+  //
+  // Internal/staff accounts are an explicit entitlement bypass: the owner's
+  // role is the authorization, not the plan. The `internal_ai_models` flag is
+  // checked by the caller (and can still kill the whole capability).
+  if (promptMode !== "pro" || options.internal === true) {
+    return { status: "allowed", config };
+  }
 
   return { ...checkProModeAccess(plan, region), config };
 }

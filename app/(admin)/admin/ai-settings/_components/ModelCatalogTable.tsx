@@ -103,6 +103,11 @@ export function ModelCatalogTable({
                             {t("aiSettings.catalog.deprecatedBadge")}
                           </Badge>
                         )}
+                        {m.isInternalOnly === true && !m.isDeprecated && (
+                          <Badge variant="outline" className="text-xs border-warning/30 bg-warning/10 text-warning font-semibold">
+                            {t("aiSettings.catalog.internalOnlyBadge")}
+                          </Badge>
+                        )}
                         {isFast && (
                           <Badge variant="outline" className="text-xs border-success/30 bg-success/10 text-success font-semibold">
                             {t("aiSettings.catalog.presetBadge", { tier: "Fast", credits: m.credits })}

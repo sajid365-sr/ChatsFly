@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { getAndSyncUser } from "@/lib/core/auth";
-import { DEFAULT_CHAT_MODEL, normalizeChatModel, resolveModelForPlan } from "@/lib/ai/chat-models";
+import { DEFAULT_CHAT_MODEL, normalizeChatModel, resolveModelForPlan, isInternalOnlyModelId } from "@/lib/ai/chat-models";
 import { toDeniedResponse } from "@/lib/ai/plan-model-access";
+import { canUseInternalModels } from "@/lib/core/internal-access";
 import type { Region } from "@/lib/core/region";
 import { canCreateChatbot } from "@/lib/domain/usage-limit";
 import { getActiveWorkspace } from "@/lib/core/workspace-server";
@@ -95,15 +96,33 @@ export async function POST(req: Request) {
     //
     //    Simple মোডে কিছুই আটকায় না — সেই শাখাটা `resolveModelForPlan`-এর
     //    ভেতরেই, কারণ Simple সবার জন্য খোলা।
-    const denied = toDeniedResponse(
-      await resolveModelForPlan(
-        promptMode,
-        model,
-        user.plan,
-        (user.region || "bd") as Region
-      )
+    const internalModelAccess = await canUseInternalModels();
+
+    const planResolution = await resolveModelForPlan(
+      promptMode,
+      model,
+      user.plan,
+      (user.region || "bd") as Region,
+      { internal: internalModelAccess }
     );
+    const denied = toDeniedResponse(planResolution);
     if (denied) return denied;
+
+    // ── Internal-only model gate ────────────────────────────────────────────
+    // The merchant catalogue hides these rows, but hiding is not enforcement:
+    // a direct API call could still name the model. This is the write boundary.
+    if (
+      (await isInternalOnlyModelId(planResolution.config.modelId)) &&
+      !internalModelAccess
+    ) {
+      return NextResponse.json(
+        {
+          error: "This model is reserved for internal use.",
+          code: "INTERNAL_MODEL_FORBIDDEN",
+        },
+        { status: 403 }
+      );
+    }
 
     // Check chatbot limit based on plan
     const check = await canCreateChatbot(user.userId);

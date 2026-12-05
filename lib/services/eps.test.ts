@@ -1,109 +1,274 @@
-import { describe, expect, it, vi } from "vitest";
-import crypto from "crypto";
+import { createHmac } from "crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
 import {
-  normalizeEpsStatus,
   buildEpsMetadata,
-  decryptEpsIpn,
+  generateEpsHash,
+  getEpsConfig,
+  initiateEpsCheckout,
+  isEpsAmountMatch,
+  isEpsConfigured,
+  normalizeEpsStatus,
+  verifyEpsTransaction,
 } from "./eps";
 
-describe("EPS Service", () => {
-  describe("normalizeEpsStatus", () => {
-    it("maps success statuses to 'complete'", () => {
-      expect(normalizeEpsStatus({ status: "VALID" })).toBe("complete");
-      expect(normalizeEpsStatus({ status: "VALIDATED" })).toBe("complete");
-      expect(normalizeEpsStatus({ status: "PAID" })).toBe("complete");
-      expect(normalizeEpsStatus({ status: "SUCCESS" })).toBe("complete");
-    });
+const credentials = {
+  EPS_SANDBOX_USERNAME: "sandbox@example.test",
+  EPS_SANDBOX_PASSWORD: "sandbox-password",
+  EPS_SANDBOX_MERCHANT_ID: "sandbox-merchant",
+  EPS_SANDBOX_STORE_ID: "sandbox-store",
+  EPS_SANDBOX_HASH_KEY: "sandbox-hash-key",
+  EPS_PRODUCTION_USERNAME: "production@example.test",
+  EPS_PRODUCTION_PASSWORD: "production-password",
+  EPS_PRODUCTION_MERCHANT_ID: "production-merchant",
+  EPS_PRODUCTION_STORE_ID: "production-store",
+  EPS_PRODUCTION_HASH_KEY: "production-hash-key",
+};
 
-    it("maps failure statuses to 'failed'", () => {
-      expect(normalizeEpsStatus({ status: "FAILED" })).toBe("failed");
-      expect(normalizeEpsStatus({ status: "FAILURE" })).toBe("failed");
-      expect(normalizeEpsStatus({ status: "DECLINED" })).toBe("failed");
-    });
+function configureCredentials() {
+  for (const [key, value] of Object.entries(credentials)) {
+    vi.stubEnv(key, value);
+  }
+}
 
-    it("maps cancel statuses to 'cancelled'", () => {
-      expect(normalizeEpsStatus({ status: "CANCELLED" })).toBe("cancelled");
-      expect(normalizeEpsStatus({ status: "CANCEL" })).toBe("cancelled");
-    });
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
 
-    it("falls back to 'pending' for unknown or pending statuses", () => {
-      expect(normalizeEpsStatus({ status: "PENDING" })).toBe("pending");
-      expect(normalizeEpsStatus({ status: "UNKNOWN" })).toBe("pending");
-      expect(normalizeEpsStatus({})).toBe("pending");
-    });
+function tokenResponse(token: string): Response {
+  return jsonResponse({
+    token,
+    expireDate: new Date(Date.now() + 30_000).toISOString(),
+    errorMessage: null,
+    errorCode: null,
+  });
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("EPS Merchant API", () => {
+  it("generates the documented Base64 HMACSHA512 hash", () => {
+    const expected = createHmac("sha512", Buffer.from("test-hash-key", "utf8"))
+      .update("merchant@example.test", "utf8")
+      .digest("base64");
+
+    expect(generateEpsHash("merchant@example.test", "test-hash-key")).toBe(
+      expected
+    );
   });
 
-  describe("buildEpsMetadata", () => {
-    it("constructs proper metadata object from EPS payload", () => {
-      const payload = {
-        tran_id: "eps_test_123",
-        val_id: "val_999",
-        card_type: "VISA",
-        bank_tran_id: "bank_456",
-        currency: "BDT",
-        status: "VALID",
-      };
+  it("keeps sandbox and production credentials isolated", () => {
+    configureCredentials();
 
-      const meta = buildEpsMetadata(payload);
+    expect(getEpsConfig("sandbox")?.apiBase).toBe(
+      "https://sandboxpgapi.eps.com.bd/v1"
+    );
+    expect(getEpsConfig("production")?.apiBase).toBe(
+      "https://pgapi.eps.com.bd/v1"
+    );
+    expect(isEpsConfigured("sandbox")).toBe(true);
 
-      expect(meta.eps_tran_id).toBe("eps_test_123");
-      expect(meta.eps_val_id).toBe("val_999");
-      expect(meta.payment_method).toBe("visa");
-      expect(meta.bank_tran_id).toBe("bank_456");
-      expect(meta.currency).toBe("BDT");
-      expect(meta.eps_status).toBe("VALID");
-      expect(meta.ipn_received).toBe(true);
-      expect(typeof meta.ipn_received_at).toBe("string");
-    });
+    vi.stubEnv("EPS_PRODUCTION_HASH_KEY", "");
+    expect(isEpsConfigured("production")).toBe(false);
   });
 
-  describe("decryptEpsIpn", () => {
-    it("successfully decrypts AES-256-CBC payload encrypted with store password", () => {
-      const storePassword = "test_store_secret_password_123";
-      const originalPayload = {
-        tran_id: "eps_tran_45678",
-        val_id: "val_12345",
-        status: "VALID",
-        amount: 2499,
-      };
+  it("uses the existing EPS store ID only as a sandbox migration fallback", () => {
+    configureCredentials();
+    vi.stubEnv("EPS_SANDBOX_STORE_ID", "");
+    vi.stubEnv("EPS_STORE_ID", "legacy-sandbox-store");
+    vi.stubEnv("EPS_PRODUCTION_STORE_ID", "");
 
-      const keyHash = crypto
-        .createHash("sha256")
-        .update(storePassword)
-        .digest();
-      const iv = keyHash.slice(0, 16);
+    expect(getEpsConfig("sandbox")?.storeId).toBe("legacy-sandbox-store");
+    expect(getEpsConfig("production")).toBeNull();
+  });
 
-      const cipher = crypto.createCipheriv("aes-256-cbc", keyHash, iv);
-      const encryptedBase64 =
-        cipher.update(JSON.stringify(originalPayload), "utf8", "base64") +
-        cipher.final("base64");
+  it("requests a token and initializes using the EPS Merchant API contract", async () => {
+    configureCredentials();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        tokenResponse("sandbox-token")
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          TransactionId: "eps-reference",
+          RedirectURL: "https://pg.eps.com.bd/PG?data=eps-reference",
+          ErrorMessage: "",
+          ErrorCode: null,
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
 
-      const decrypted = decryptEpsIpn(encryptedBase64, storePassword);
+    const checkout = await initiateEpsCheckout(
+      {
+        tranId: "20261203123456789",
+        amount: 125,
+        customerName: "Test User",
+        customerEmail: "test@example.test",
+        successUrl: "https://app.example.test/success",
+        failUrl: "https://app.example.test/fail",
+        cancelUrl: "https://app.example.test/cancel",
+        productName: "Growth",
+      },
+      "sandbox"
+    );
 
-      expect(decrypted.tran_id).toBe("eps_tran_45678");
-      expect(decrypted.status).toBe("VALID");
-      expect(decrypted.amount).toBe(2499);
+    expect(checkout.gatewayUrl).toBe(
+      "https://pg.eps.com.bd/PG?data=eps-reference"
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "https://sandboxpgapi.eps.com.bd/v1/Auth/GetToken"
+    );
+
+    const initializeRequest = fetchMock.mock.calls[1][1] as RequestInit;
+    const initializeBody = JSON.parse(String(initializeRequest.body));
+    expect(fetchMock.mock.calls[1][0]).toBe(
+      "https://sandboxpgapi.eps.com.bd/v1/EPSEngine/InitializeEPS"
+    );
+    expect(initializeBody).toMatchObject({
+      merchantId: "sandbox-merchant",
+      storeId: "sandbox-store",
+      merchantTransactionId: "20261203123456789",
+      transactionTypeId: 1,
+      totalAmount: 125,
     });
+    expect(
+      (initializeRequest.headers as Record<string, string>)["x-hash"]
+    ).toBe(generateEpsHash("20261203123456789", "sandbox-hash-key"));
+  });
 
-    it("throws error when decryption fails due to invalid password", () => {
-      const storePassword = "correct_password";
-      const wrongPassword = "wrong_password";
+  it("verifies with the production endpoint and merchant transaction ID", async () => {
+    configureCredentials();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        tokenResponse("production-token")
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          MerchantTransactionId: "20261203123456789",
+          Status: "Success",
+          TotalAmount: "125.00",
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
 
-      const keyHash = crypto
-        .createHash("sha256")
-        .update(storePassword)
-        .digest();
-      const iv = keyHash.slice(0, 16);
+    const result = await verifyEpsTransaction(
+      "20261203123456789",
+      "production"
+    );
 
-      const cipher = crypto.createCipheriv("aes-256-cbc", keyHash, iv);
-      const encryptedBase64 =
-        cipher.update(JSON.stringify({ test: 1 }), "utf8", "base64") +
-        cipher.final("base64");
+    expect(result.status).toBe("complete");
+    const verificationRequest = fetchMock.mock.calls[1][1] as RequestInit;
+    expect(String(fetchMock.mock.calls[1][0])).toContain(
+      "https://pgapi.eps.com.bd/v1/EPSEngine/CheckMerchantTransactionStatus?merchantTransactionId=20261203123456789"
+    );
+    expect(verificationRequest.method).toBe("GET");
+    expect(
+      (verificationRequest.headers as Record<string, string>)["x-hash"]
+    ).toBe(generateEpsHash("20261203123456789", "production-hash-key"));
+  });
 
-      expect(() => decryptEpsIpn(encryptedBase64, wrongPassword)).toThrow();
+  it("normalizes EPS status and verifies returned amounts in minor units", () => {
+    expect(normalizeEpsStatus({ Status: "Success" })).toBe("complete");
+    expect(normalizeEpsStatus({ Status: "Cancelled" })).toBe("cancelled");
+    expect(normalizeEpsStatus({ Status: "Unknown" })).toBe("pending");
+    expect(isEpsAmountMatch("125.00", 125)).toBe(true);
+    expect(isEpsAmountMatch("124.99", 125)).toBe(false);
+    expect(isEpsAmountMatch(undefined, 125)).toBe(false);
+
+    const metadata = buildEpsMetadata({
+      MerchantTransactionId: "merchant-reference",
+      EpsTransactionId: "eps-reference",
+      TotalAmount: "125.00",
+      Status: "Success",
+      FinancialEntity: "Card",
     });
+    expect(metadata.eps_merchant_transaction_id).toBe("merchant-reference");
+    expect(metadata.eps_transaction_id).toBe("eps-reference");
+    expect(metadata.eps_total_amount).toBe("125.00");
+    expect(metadata.eps_status).toBe("Success");
+  });
+
+  it("rejects a checkout redirect URL outside EPS domains", async () => {
+    configureCredentials();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        tokenResponse("sandbox-token")
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          TransactionId: "eps-reference",
+          RedirectURL: "https://attacker.example.test/pay",
+          ErrorMessage: "",
+          ErrorCode: null,
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      initiateEpsCheckout(
+        {
+          tranId: "20261203123456789",
+          amount: 1,
+          customerName: "Test User",
+          customerEmail: "test@example.test",
+          successUrl: "https://app.example.test/success",
+          failUrl: "https://app.example.test/fail",
+          cancelUrl: "https://app.example.test/cancel",
+        },
+        "sandbox"
+      )
+    ).rejects.toThrow("unexpected checkout URL");
+  });
+
+  it("accepts a token whose expireDate is already past (EPS sandbox quirk)", async () => {
+    configureCredentials();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          token: "sandbox-token",
+          // The sandbox returns issuance time (or a few seconds before) here.
+          expireDate: new Date(Date.now() - 5_000).toISOString(),
+          errorMessage: null,
+          errorCode: null,
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          TransactionId: "eps-reference",
+          RedirectURL: "https://pg.eps.com.bd/PG?data=eps-reference",
+          ErrorMessage: "",
+          ErrorCode: null,
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const checkout = await initiateEpsCheckout(
+      {
+        tranId: "20261203123456789",
+        amount: 1,
+        customerName: "Test User",
+        customerEmail: "test@example.test",
+        successUrl: "https://app.example.test/success",
+        failUrl: "https://app.example.test/fail",
+        cancelUrl: "https://app.example.test/cancel",
+      },
+      "sandbox"
+    );
+
+    expect(checkout.transactionId).toBe("eps-reference");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

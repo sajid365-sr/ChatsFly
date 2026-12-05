@@ -32,6 +32,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ManualTopupDialog } from "@/components/admin/billing/ManualTopupDialog";
 import { CreateInvoiceDialog } from "@/components/admin/billing/CreateInvoiceDialog";
 import { PaymentIssuesPanel } from "@/components/admin/billing/PaymentIssuesPanel";
+import { EpsSandboxTest } from "@/components/admin/billing/EpsSandboxTest";
 import { cn } from "@/lib/utils";
 
 // ─── Types ──────────────────────────────────────────────────────────────────────
@@ -345,6 +346,9 @@ function AdminBillingContent() {
           <p className="mt-1 text-sm text-muted-foreground">{t("billing.description")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <EpsSandboxTest
+            result={searchParams.get("eps_sandbox_result")}
+          />
           <Button
             variant="outline"
             size="sm"
