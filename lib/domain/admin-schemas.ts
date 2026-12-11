@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { PLAN_KEYS } from "./plan-config";
 
-export const USER_ROLES = ["user", "admin", "super_admin"] as const;
+/**
+ * `internal` is a staff-only product tier: it unlocks internal entitlements
+ * (staff LLM models) but NOT the admin portal — `ADMIN_ROLES` stays
+ * `admin`/`super_admin`.
+ */
+export const USER_ROLES = ["user", "internal", "admin", "super_admin"] as const;
 export const PLATFORM_CATEGORIES = ["social", "messaging", "automation", "website"] as const;
 
 export const adminUserUpdateSchema = z.object({

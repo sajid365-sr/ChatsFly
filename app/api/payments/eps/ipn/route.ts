@@ -1,143 +1,121 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
-import { finalizePayment, recordPaymentFailure } from "@/lib/services/payments";
+import { finalizePayment } from "@/lib/services/payments";
 import {
-  decryptEpsIpn,
-  getEpsConfig,
-  normalizeEpsStatus,
   buildEpsMetadata,
+  isEpsAmountMatch,
+  isEpsConfigured,
+  verifyEpsTransaction,
 } from "@/lib/services/eps";
 
-/**
- * EPS IPN (Instant Payment Notification) Handler
- * ─────────────────────────────────────────────────────────────────────────────
- * EPS payment শেষ হলে এই endpoint-এ POST করে।
- *
- * Security:
- *   - Payload AES-256-CBC-তে encrypted (store_passwd দিয়ে key/IV)
- *   - Decrypt ব্যর্থ হলে 400 → EPS retry করে
- *
- * IPN body format:
- *   { "payload": "<base64-encoded ciphertext>" }
- *
- * Decrypted payload-এ থাকে:
- *   - tran_id: আমাদের পাঠানো tranId (sessionId)
- *   - val_id: EPS-এর validation ID
- *   - status: VALID / FAILED / CANCELLED
- *   - amount, currency, card_type, bank_tran_id, ...
- *
- * Response:
- *   EPS expects: { "status": "OK", "message": "IPN received..." }
- *   ব্যর্থ হলে EPS পরে retry করবে।
- */
 export async function POST(req: Request) {
+  if (!isEpsConfigured("production")) {
+    return NextResponse.json(
+      { error: "EPS production credentials are not configured." },
+      { status: 503 }
+    );
+  }
+
+  let body: Record<string, unknown>;
   try {
-    const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+    const parsed: unknown = await req.json();
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return NextResponse.json({ error: "Invalid IPN body." }, { status: 400 });
+    }
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "Invalid IPN body." }, { status: 400 });
+  }
 
-    console.log("[EPS_IPN] Received IPN request");
+  const transactionId =
+    body.merchantTransactionId ??
+    body.MerchantTransactionId ??
+    body.tran_id;
+  if (
+    typeof transactionId !== "string" ||
+    !/^\d{10,25}$/.test(transactionId)
+  ) {
+    return NextResponse.json(
+      { error: "Invalid merchant transaction ID." },
+      { status: 400 }
+    );
+  }
 
-    const { ipnKey } = getEpsConfig();
-
-    if (!ipnKey) {
-      console.error("[EPS_IPN] EPS_IPN_KEY / EPS_STORE_PASSWORD not set");
-      return NextResponse.json({ error: "Gateway not configured" }, { status: 503 });
+  try {
+    const tx = await db.paymentTransaction.findUnique({
+      where: { sessionId: transactionId },
+    });
+    if (!tx || tx.gateway !== "eps") {
+      return NextResponse.json({ error: "Transaction not found." }, { status: 404 });
     }
 
-    // ── Decrypt ───────────────────────────────────────────────────────────────
-    // EPS দুটি format-এ IPN পাঠাতে পারে:
-    //   1. Encrypted: { payload: "<base64>" }
-    //   2. Plain JSON (sandbox/testing): সরাসরি tran_id, status ইত্যাদি
-    let data: Record<string, unknown>;
+    if (tx.paymentStatus === "paid") {
+      return NextResponse.json({ status: "OK", message: "Already verified." });
+    }
 
-    if (typeof body.payload === "string") {
-      try {
-        data = decryptEpsIpn(body.payload, ipnKey);
-      } catch (decryptErr) {
-        console.error("[EPS_IPN] Decryption failed:", decryptErr);
+    const verification = await verifyEpsTransaction(
+      transactionId,
+      "production"
+    );
+    const metadata = {
+      ...(typeof tx.metadata === "object" &&
+      tx.metadata !== null &&
+      !Array.isArray(tx.metadata)
+        ? tx.metadata
+        : {}),
+      ...buildEpsMetadata(verification.raw),
+    };
+
+    if (verification.status === "complete") {
+      if (!isEpsAmountMatch(verification.raw.TotalAmount, tx.amount)) {
+        await db.paymentTransaction.update({
+          where: { id: tx.id },
+          data: {
+            status: "failed",
+            paymentStatus: "failed",
+            failureReason: "EPS verified an amount that does not match the order.",
+            failureCode: "EPS_AMOUNT_MISMATCH",
+            metadata,
+          },
+        });
         return NextResponse.json(
-          { error: "IPN decryption failed" },
-          { status: 400 }
+          { error: "Verified transaction amount does not match." },
+          { status: 409 }
         );
       }
-    } else if (typeof body.tran_id === "string") {
-      // Sandbox / plain JSON mode
-      console.log("[EPS_IPN] Plain JSON IPN (sandbox/test mode)");
-      data = body;
-    } else {
-      console.warn("[EPS_IPN] Unknown IPN format:", body);
-      return NextResponse.json({ status: "OK", message: "IPN format unrecognized — ignored" });
-    }
 
-    console.log("[EPS_IPN] Decrypted data:", {
-      tran_id: data.tran_id,
-      status: data.status,
-      amount: data.amount,
-    });
-
-    const tranId = typeof data.tran_id === "string" ? data.tran_id.trim() : null;
-    if (!tranId) {
-      console.warn("[EPS_IPN] No tran_id in IPN payload");
-      return NextResponse.json({ status: "OK", message: "No tran_id — ignored" });
-    }
-
-    const normalizedStatus = normalizeEpsStatus(data);
-    const metadata = buildEpsMetadata(data);
-
-    // ── Transaction resolve ──────────────────────────────────────────────────
-    const tx = await db.paymentTransaction.findUnique({
-      where: { sessionId: tranId },
-      select: { id: true, sessionId: true, paymentStatus: true, grantedAt: true },
-    });
-
-    if (!tx) {
-      console.warn("[EPS_IPN] Transaction not found for tran_id:", tranId);
-      // EPS-কে OK বলি নইলে retry storm হতে পারে
-      return NextResponse.json({ status: "OK", message: "Transaction not found — ignored" });
-    }
-
-    // ── Success ──────────────────────────────────────────────────────────────
-    if (normalizedStatus === "complete") {
       await finalizePayment({
-        sessionId: tranId,
+        sessionId: transactionId,
         status: "complete",
         paymentStatus: "paid",
-        amount: typeof data.amount === "number" ? data.amount : undefined,
+        amount: tx.amount,
+        currency: tx.currency,
         gateway: "eps",
-        metadata,
+        metadata: buildEpsMetadata(verification.raw),
       });
+      return NextResponse.json({ status: "OK", message: "Payment verified." });
+    }
 
-      console.log("[EPS_IPN] Payment finalized:", tranId);
-      return NextResponse.json({
-        status: "OK",
-        message: "IPN received and saved successfully",
+    if (
+      verification.status === "failed" ||
+      verification.status === "cancelled"
+    ) {
+      await db.paymentTransaction.update({
+        where: { id: tx.id },
+        data: {
+          status: verification.status,
+          paymentStatus: verification.status,
+          metadata,
+        },
       });
     }
 
-    // ── Failure / Cancel ─────────────────────────────────────────────────────
-    if (normalizedStatus === "failed" || normalizedStatus === "cancelled") {
-      await recordPaymentFailure({
-        sessionId: tranId,
-        reason:
-          normalizedStatus === "cancelled"
-            ? "Payment was cancelled by the user"
-            : String(data.error ?? data.failedreason ?? "Payment failed at EPS"),
-        code: typeof data.status === "string" ? data.status : undefined,
-        gateway: "eps",
-      });
-
-      console.log("[EPS_IPN] Payment failure recorded:", tranId, normalizedStatus);
-      return NextResponse.json({
-        status: "OK",
-        message: "IPN received and saved successfully",
-      });
-    }
-
-    // Pending — শুধু acknowledge করি
-    console.log("[EPS_IPN] Pending status, no action:", tranId);
-    return NextResponse.json({ status: "OK", message: "IPN received" });
+    return NextResponse.json({
+      status: "OK",
+      message: "Transaction status checked.",
+    });
   } catch (error) {
-    console.error("[EPS_IPN_ERROR]", error);
-    // EPS-কে error দিলে retry করবে — intentional
-    return NextResponse.json({ error: "Internal Error" }, { status: 500 });
+    console.error("[EPS_IPN_VERIFY_ERROR]", error);
+    return NextResponse.json({ error: "EPS transaction verification failed." }, { status: 502 });
   }
 }

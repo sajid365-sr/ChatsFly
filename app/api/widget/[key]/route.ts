@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { chargeUsage } from "@/lib/ai/charge-usage";
-import { resolveModelConfig, resolveModelForPlan } from "@/lib/ai/chat-models";
+import { internalModelsEnabledForRole } from "@/lib/core/internal-access";
+import { isInternalOnlyModelId, resolveModelConfig, resolveModelForPlan } from "@/lib/ai/chat-models";
 import { compilePrompt } from "@/lib/ai/prompt-assembler";
 import { withAgentInstructions, withWorkspaceAIRules } from "@/lib/ai/workspace-prompt";
 import { resolveQuotaAnswer } from "@/lib/ai/quota-answer";
@@ -174,7 +175,7 @@ export async function POST(
             topP: true,
             maxTokens: true,
             status: true,
-            user: { select: { plan: true, region: true } },
+            user: { select: { plan: true, region: true, role: true } },
           },
         },
       },
@@ -216,15 +217,26 @@ export async function POST(
     const plan = bot.user.plan;
     const region = (bot.user.region || "bd") as Region;
 
+    // The visitor is anonymous; entitlement follows the bot owner. Without
+    // this, an internal teammate's bot would fall back to Fast whenever their
+    // own plan was not a paid one.
+    const ownerInternal = await internalModelsEnabledForRole(bot.user.role, bot.userId);
+
     const planResolution = await resolveModelForPlan(
       bot.promptMode,
       bot.model,
       plan,
-      region
+      region,
+      { internal: ownerInternal }
     );
 
+    // A staff-only model stopped by the feature flag must not keep running for
+    // customers after the kill switch is flipped.
+    const staffModelBlocked =
+      !ownerInternal && (await isInternalOnlyModelId(bot.model));
+
     const modelConfig =
-      planResolution.status === "allowed"
+      planResolution.status === "allowed" && !staffModelBlocked
         ? planResolution.config
         : await resolveModelConfig("simple", "fast");
 

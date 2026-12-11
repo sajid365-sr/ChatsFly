@@ -7,7 +7,7 @@ import { AlertTriangle, Save, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { isActiveModel } from "@/lib/domain/model-catalog";
+import { isMerchantVisibleModel } from "@/lib/domain/model-catalog";
 import { type AISettingsData } from "./types";
 import { ModelCombobox } from "./ModelCombobox";
 
@@ -112,7 +112,7 @@ export function QuickSetupPresets({ settings, saving, onSave }: QuickSetupPreset
    *    অর্থাৎ কার্ডে যা লেখা থাকত তা-ই চলত না।
    */
   const activeModels = useMemo(
-    () => settings.models.filter(isActiveModel),
+    () => settings.models.filter(isMerchantVisibleModel),
     [settings.models]
   );
 
@@ -175,7 +175,7 @@ export function QuickSetupPresets({ settings, saving, onSave }: QuickSetupPreset
           const model = settings.models.find((m) => m.id === modelId);
           const credits = model ? creditOf(model) : 0;
           const effective = Math.round(credits * multiplier);
-          const isInactive = !!model && !isActiveModel(model);
+          const isInactive = !!model && !isMerchantVisibleModel(model);
 
           // তালিকায় কেবল Active মডেল — কিন্তু বাছা মডেলটা যদি আর Active না থাকে
           // (admin বন্ধ করলেন, বা "Validate Status"-এ ডিপ্রিকেট হয়ে গেল), তবু

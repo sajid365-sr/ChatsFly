@@ -7,7 +7,7 @@ import {
   sanitizeWhatsappFreeMessages,
 } from "@/lib/domain/credit-config";
 import {
-  isActiveModel,
+  isMerchantVisibleModel,
   validateModelCatalog,
   type CatalogModelShape,
 } from "@/lib/domain/model-catalog";
@@ -177,6 +177,7 @@ export async function GET() {
       const previousTier = previous?.tier;
       const previousActive = previous?.isMerchantActive;
       const previousManual = previous?.isManualOverride;
+      const previousInternalOnly = previous?.isInternalOnly;
 
       // ⚠️ admin হাতে যে credit বসিয়েছেন সেটাই থাকবে — "Fetch Models" চাপলেই
       //    তার পরিশ্রম মুছে যাওয়া চলবে না। autoCredits কেবল তখনই খাটে, যখন
@@ -211,6 +212,8 @@ export async function GET() {
         // মডেলটা এখন OpenRouter-এর লাইভ তালিকায় আছে — তাই deprecated নয়।
         // (আগে এই মুছে দেওয়ার কোনো উপায় ছিল না; কেবল "Validate Status" করত।)
         isDeprecated: false,
+        // A "Fetch Models" sync refreshes prices, never the staff-only decision.
+        isInternalOnly: previousInternalOnly === true,
         isManualOverride: previousManual === true,
         contextWindow: item.context_length || 128000,
         maxTokens: 4096,
@@ -248,7 +251,7 @@ export async function GET() {
     // ── প্রিসেট ──────────────────────────────────────────────────────────────
     // আগের প্রিসেট অটুট থাকে। নতুন ইনস্টলে ভরসা করা হয় **active** মডেলের উপর —
     // নাহলে এমন মডেল প্রিসেট হয়ে যেত যেটা merchant-রা বাছতেই পারতেন না।
-    const seedPool = models.filter(isActiveModel);
+    const seedPool = models.filter(isMerchantVisibleModel);
     const seedAt = (index: number, fallback: string) =>
       seedPool[index]?.id ?? models[index]?.id ?? fallback;
 

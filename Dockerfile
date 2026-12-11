@@ -32,6 +32,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
 # Receive build-time environment arguments passed by Coolify
+ARG APP_ENV="production"
 ARG NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
 ARG CLERK_SECRET_KEY
 ARG NEXT_PUBLIC_APP_URL="https://chatsfly.com"
@@ -44,6 +45,7 @@ ARG DATABASE_URL="postgresql://postgres:postgres@localhost:5432/chatsfly"
 ARG RESEND_API_KEY="re_dummy"
 
 # Set them as environment variables during build
+ENV APP_ENV=$APP_ENV
 ENV NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
 ENV CLERK_SECRET_KEY=$CLERK_SECRET_KEY
 ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
@@ -74,6 +76,11 @@ RUN apk add --no-cache curl
 
 WORKDIR /app
 
+# Runtime environment name. Coolify injects the real value per application
+# (Live = production, Dev = staging); this default keeps a bare `docker run`
+# from accidentally looking like development.
+ARG APP_ENV="production"
+ENV APP_ENV=$APP_ENV
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 

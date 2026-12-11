@@ -1,18 +1,17 @@
 {
   "name": "Source-File-Upload",
-  "description": "Processes spreadsheets as labeled row records, uses Gemini OCR for scanned PDFs when text extraction is insufficient, and handles legacy single-URL website requests.",
   "nodes": [
     {
       "parameters": {
         "jsCode": "const body = $input.first().json.body;\nconst binary = $input.first().binary;\nconst id = body.sourceId || ('src_' + Math.random().toString(36).substr(2, 9) + Date.now().toString(36));\n\n// Binary থেকে file extension বের করা (Switch node এ সহজে ম্যাচ করার জন্য)\nlet fileExtension = '';\nif (binary && binary.file) {\n  fileExtension = (binary.file.fileExtension || '').toLowerCase();\n  if (!fileExtension && binary.file.fileName) {\n    const parts = binary.file.fileName.split('.');\n    fileExtension = parts.length > 1 ? parts[parts.length - 1].toLowerCase() : '';\n  }\n}\n\nreturn [{\n  json: {\n    sourceId: id,\n    chatbotId: body.chatbotId || null,\n    workspaceId: body.workspaceId || null,\n    isGlobal: body.isGlobal === true || body.isGlobal === 'true',\n    userId: body.userId,\n    type: body.type,\n    name: body.name || 'Untitled Source',\n    url: body.url,\n    fileExtension: fileExtension,\n    extractedText: typeof body.extractedText === 'string' ? body.extractedText : ''\n  },\n  binary: binary\n}];"
       },
-      "id": "34c7e244-7900-4310-859d-63f482a21444",
+      "id": "57bc2940-bb5d-487e-8e7b-1a6111c6ce32",
       "name": "Generate IDs",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -816,
-        1216
+        224,
+        1104
       ]
     },
     {
@@ -21,18 +20,18 @@
         "query": "WITH removed_chunks AS (\n  DELETE FROM \"chatbot\".\"Chunk\"\n  WHERE \"sourceId\" = '{{ $json.sourceId }}'\n     OR metadata->>'sourceId' = '{{ $json.sourceId }}'\n)\nINSERT INTO \"chatbot\".\"Source\" (\"id\", \"sourceId\", \"chatbotId\", \"workspaceId\", \"isGlobal\", \"type\", \"name\", \"content\", \"charCount\", \"ingestionStatus\", \"createdAt\")\nVALUES (\n  '{{ $json.sourceId }}',\n  '{{ $json.sourceId }}',\n  NULLIF('{{ $json.chatbotId || \"\" }}', ''),\n  NULLIF('{{ $json.workspaceId || \"\" }}', ''),\n  {{ $json.isGlobal ? 'true' : 'false' }},\n  '{{ $json.type }}',\n  '{{ $json.name.replace(/'/g, \"''\") }}',\n  '{{ $json.fullText.replace(/'/g, \"''\") }}',\n  {{ $json.charCount }},\n  'processing',\n  NOW()\n)\nON CONFLICT (\"sourceId\") DO UPDATE SET\n  \"chatbotId\" = EXCLUDED.\"chatbotId\",\n  \"workspaceId\" = EXCLUDED.\"workspaceId\",\n  \"isGlobal\" = EXCLUDED.\"isGlobal\",\n  \"type\" = EXCLUDED.\"type\",\n  \"name\" = EXCLUDED.\"name\",\n  \"content\" = EXCLUDED.\"content\",\n  \"charCount\" = EXCLUDED.\"charCount\",\n  \"ingestionStatus\" = 'processing';",
         "options": {}
       },
-      "id": "aecf58f4-fa99-48e1-87c8-19b455ba4221",
+      "id": "0160d3ae-25a9-4a01-aed3-38eb6b31f128",
       "name": "Insert into Source",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
       "position": [
-        304,
-        752
+        1344,
+        640
       ],
       "credentials": {
         "postgres": {
-          "id": "3Aiu7UNMUMPB6aNu",
-          "name": "Postgres account"
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
         }
       }
     },
@@ -61,13 +60,13 @@
           }
         }
       },
-      "id": "9aa5e49f-f1da-47ee-8078-225a75b61908",
+      "id": "9ab15f7e-f7e9-433a-a1fe-3bb89809da08",
       "name": "Convert to Documents",
       "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
       "typeVersion": 1,
       "position": [
-        880,
-        976
+        1920,
+        864
       ]
     },
     {
@@ -75,26 +74,26 @@
         "chunkOverlap": 200,
         "options": {}
       },
-      "id": "cb29c255-7c3e-4437-910d-57d30b967379",
+      "id": "c692d1f7-dca5-4859-b2fb-da0849c910f8",
       "name": "Recursive Character Text Splitter",
       "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
       "typeVersion": 1,
       "position": [
-        960,
-        1184
+        2000,
+        1072
       ]
     },
     {
       "parameters": {
         "jsCode": "// Normalize Text1 নোড থেকে ডাটা নেওয়া হচ্ছে\nconst item = $('Normalize Text1').item.json; \n\n// LangChain documentDefaultDataLoader সবসময় 'pageContent' field খোঁজে\n// তাই fullText কে pageContent নামে পাস করতে হবে, না হলে embedding empty হয়\nreturn [{\n    json: {\n        pageContent: item.fullText,\n        sourceId: item.sourceId,\n        chatbotId: item.chatbotId,\n        workspaceId: item.workspaceId\n    }\n}];\n"
       },
-      "id": "894eb809-c463-4256-8ee8-d136c19e8e4d",
+      "id": "e4bbc912-8c74-410e-85ba-34d7ca7ce6b3",
       "name": "Prep for Vector Store",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        528,
-        752
+        1568,
+        640
       ]
     },
     {
@@ -104,13 +103,13 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "8c0d75bf-ae12-4a0a-aaa6-441f889cadce",
+      "id": "305ff8ce-a0fd-419b-90e5-75f008495ad5",
       "name": "Ingest Webhook1",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        -1040,
-        1216
+        0,
+        1104
       ],
       "webhookId": "chatsfly-ingest"
     },
@@ -118,13 +117,13 @@
       "parameters": {
         "jsCode": "const source = $('Generate IDs').item.json;\nconst items = $input.all();\nconst isTabular = ['xlsx', 'xls', 'csv'].includes(String(source.fileExtension || '').toLowerCase());\nconst cellText = (value) => {\n  if (value === null || value === undefined) return '';\n  if (typeof value === 'string') return value.replace(/\\u0000/g, '').trim();\n  if (typeof value === 'object') return JSON.stringify(value);\n  return String(value);\n};\nlet texts = [];\n\nif (typeof source.extractedText === 'string' && source.extractedText.trim()) {\n  texts.push(source.extractedText.trim());\n} else if (isTabular) {\n  const rows = items.map((item) => {\n    let row = item.json;\n    if (row && typeof row === 'object' && !Array.isArray(row)) {\n      if (row.row && typeof row.row === 'object' && !Array.isArray(row.row)) row = row.row;\n      else if (row.data && typeof row.data === 'object' && !Array.isArray(row.data)) row = row.data;\n    }\n    return row;\n  }).filter((row) => row && typeof row === 'object' && !Array.isArray(row));\n  const columns = [...new Set(rows.flatMap((row) => Object.keys(row).filter((key) => !['sheetName', '__sheetName'].includes(key))))];\n  if (columns.length) {\n    const workbookLabel = String(source.name || 'Spreadsheet').replace(/\\u0000/g, '');\n    texts.push('Workbook: ' + workbookLabel);\n    texts.push('Each row below is a complete record. Field labels are repeated so retrieval keeps every value connected to its column.');\n    rows.forEach((row, index) => {\n      const sheet = row.sheetName || row.__sheetName;\n      const fields = columns.map((column) => column + ': ' + cellText(row[column]));\n      texts.push('Row ' + (index + 1) + (sheet ? ' (Sheet: ' + cellText(sheet) + ')' : '') + ' | ' + fields.join(' | '));\n    });\n  } else {\n    texts.push(...items.map((item) => JSON.stringify(item.json)));\n  }\n} else {\n  for (const item of items) {\n    const json = item.json;\n    if (json.text) texts.push(json.text);\n    else if (json.data) {\n      if (Array.isArray(json.data)) texts.push(json.data.map((page) => page.markdown || page.content || '').join('\\n\\n'));\n      else texts.push(json.data.markdown || json.data.content || '');\n    } else if (json.content) texts.push(json.content);\n    else texts.push(JSON.stringify(json));\n  }\n}\n\nconst fullText = texts.join('\\n\\n').replace(/\\u0000/g, '').trim();\nif (!fullText) throw new Error('No readable text or table rows were found in this file.');\nconst cleanName = String(source.name || '').replace(/\\u0000/g, '');\nreturn [{ json: {\n  fullText,\n  charCount: fullText.length,\n  sourceId: source.sourceId,\n  chatbotId: source.chatbotId,\n  workspaceId: source.workspaceId,\n  isGlobal: source.isGlobal,\n  type: source.type,\n  name: cleanName\n} }];"
       },
-      "id": "fe68d3ed-64dd-4ac9-9baa-579f664cb0a8",
+      "id": "1d61076b-f545-4912-bc09-41c7fc804321",
       "name": "Normalize Text1",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        80,
-        752
+        1120,
+        640
       ],
       "onError": "continueErrorOutput"
     },
@@ -143,37 +142,35 @@
           }
         }
       },
-      "id": "7bde3001-79da-44ea-a8ea-7c65181ffa03",
+      "id": "bba3491c-eaf9-4fc1-8e3f-b86a1c977e41",
       "name": "Postgres PGVector Store1",
       "type": "@n8n/n8n-nodes-langchain.vectorStorePGVector",
       "typeVersion": 1.3,
       "position": [
-        784,
-        752
+        1824,
+        640
       ],
-      "onError": "continueErrorOutput",
       "credentials": {
         "postgres": {
-          "id": "3Aiu7UNMUMPB6aNu",
-          "name": "Postgres account"
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
         }
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
-      "parameters": {
-        "modelName": "models/gemini-embedding-001"
-      },
-      "id": "3928b6bd-d73b-470b-b195-63130ce25e5c",
+      "parameters": {},
+      "id": "1d501ba0-ca30-4620-8c04-0378d25885cf",
       "name": "Embeddings Google Gemini1",
       "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
       "typeVersion": 1,
       "position": [
-        752,
-        976
+        1792,
+        864
       ],
       "credentials": {
         "googlePalmApi": {
-          "id": "GSuBFeT3qsXKR0hv",
+          "id": "C0NWCXbAasUPxkVq",
           "name": "Google Gemini(PaLM) Api account"
         }
       }
@@ -260,32 +257,31 @@
         },
         "options": {}
       },
-      "id": "ed1fd9f8-2b8d-4897-b5b0-ddb05441fac2",
+      "id": "867c2807-d255-4b9d-b669-8306096b902c",
       "name": "Form Data Type",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3,
       "position": [
-        -592,
-        1200
+        448,
+        1088
       ]
     },
     {
       "parameters": {
-        "resource": "Scraping",
-        "operation": "scrape",
-        "url": "={{ $('Generate IDs').item.json.url }}"
+        "url": "={{ $('Generate IDs').item.json.url }}",
+        "requestOptions": {}
       },
       "type": "@mendable/n8n-nodes-firecrawl.firecrawl",
       "typeVersion": 1,
       "position": [
-        -144,
-        1360
+        896,
+        1248
       ],
-      "id": "077108a4-af86-4d01-84f9-e1aceb5e76b9",
+      "id": "20eed721-c1f8-47aa-8f0b-9274f2392a0e",
       "name": "Scrape a single website URL",
       "credentials": {
         "firecrawlApi": {
-          "id": "rbGOL6ScKjrEVLPs",
+          "id": "9LzJbwiPoyv26ZLb",
           "name": "Firecrawl account"
         }
       }
@@ -301,10 +297,10 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.5,
       "position": [
-        1248,
-        752
+        2288,
+        640
       ],
-      "id": "7a788305-a04b-43d6-a227-4e132a868152",
+      "id": "4372a3a7-460c-46b2-bb17-c4cef9141dfd",
       "name": "Respond to Webhook"
     },
     {
@@ -313,18 +309,18 @@
         "query": "UPDATE \"chatbot\".\"Source\"\nSET \"ingestionStatus\" = 'ready'\nWHERE \"sourceId\" = '{{ $('Generate IDs').first().json.sourceId }}';",
         "options": {}
       },
-      "id": "c1eaa6b2-bc65-45dc-90e6-df833d9eb126",
+      "id": "b7badbcf-08c9-4572-a601-dfa4ccf8145f",
       "name": "Mark Source Ready",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
       "position": [
-        1024,
-        752
+        2064,
+        640
       ],
       "credentials": {
         "postgres": {
-          "id": "3Aiu7UNMUMPB6aNu",
-          "name": "Postgres account"
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
         }
       }
     },
@@ -334,18 +330,18 @@
         "query": "UPDATE \"chatbot\".\"Source\"\nSET \"ingestionStatus\" = 'failed'\nWHERE \"sourceId\" = '{{ $('Generate IDs').first().json.sourceId }}';",
         "options": {}
       },
-      "id": "8909ea51-b137-468c-a398-5144eba8ad32",
+      "id": "f528504a-5c1a-4447-8fd3-54bd1be8759a",
       "name": "Mark Source Failed",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
       "position": [
-        1024,
-        992
+        2064,
+        880
       ],
       "credentials": {
         "postgres": {
-          "id": "3Aiu7UNMUMPB6aNu",
-          "name": "Postgres account"
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
         }
       }
     },
@@ -360,10 +356,10 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.5,
       "position": [
-        1248,
-        992
+        2288,
+        880
       ],
-      "id": "a11b31e5-2be2-4055-95e3-1abde0a95d90",
+      "id": "2467bd1f-0c14-4b7a-8291-33cd15c88a51",
       "name": "Respond to Ingestion Error"
     },
     {
@@ -578,10 +574,10 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.4,
       "position": [
-        -368,
-        528
+        672,
+        416
       ],
-      "id": "8d44a853-1152-406f-8fe2-2400ed0755b3",
+      "id": "9c1d4125-5e5d-4eb1-89b5-173b21526f5f",
       "name": "File Type"
     },
     {
@@ -589,17 +585,17 @@
         "operation": "pdf",
         "binaryPropertyName": "file",
         "options": {
-          "keepSource": "both",
-          "joinPages": true
+          "joinPages": true,
+          "keepSource": "both"
         }
       },
       "type": "n8n-nodes-base.extractFromFile",
       "typeVersion": 1.1,
       "position": [
-        -144,
-        112
+        896,
+        0
       ],
-      "id": "862c6050-33c9-405a-9598-3e48c32f6eda",
+      "id": "f029d52c-2daf-48fe-9adb-46544db46409",
       "name": "PDF Extractor"
     },
     {
@@ -611,10 +607,10 @@
       "type": "n8n-nodes-base.extractFromFile",
       "typeVersion": 1.1,
       "position": [
-        -144,
-        304
+        896,
+        192
       ],
-      "id": "434c5971-5cb3-40d5-96f4-c3ee016281a0",
+      "id": "277c284f-e408-4fad-887b-c297b71a7039",
       "name": "Excel Extractor"
     },
     {
@@ -625,10 +621,10 @@
       "type": "n8n-nodes-base.extractFromFile",
       "typeVersion": 1.1,
       "position": [
-        -144,
-        496
+        896,
+        384
       ],
-      "id": "2eaeff4b-74ef-45a5-9c7c-a61a509f8eaa",
+      "id": "d086a3dc-db77-4886-bb33-3270c5e429d5",
       "name": "CSV Extractor"
     },
     {
@@ -640,8 +636,7 @@
           "values": [
             {
               "key": "text",
-              "cssSelector": "body",
-              "returnValue": "text"
+              "cssSelector": "body"
             }
           ]
         },
@@ -650,10 +645,10 @@
       "type": "n8n-nodes-base.html",
       "typeVersion": 1.2,
       "position": [
-        -144,
-        688
+        896,
+        576
       ],
-      "id": "9a5ec7d3-66b8-4325-a329-07c0f942df8f",
+      "id": "c502bd68-fbf6-4134-9049-de320ee6d0ce",
       "name": "Extract from File"
     },
     {
@@ -665,23 +660,21 @@
       "type": "n8n-nodes-base.extractFromFile",
       "typeVersion": 1.1,
       "position": [
-        -144,
-        1072
+        896,
+        960
       ],
-      "id": "d002983a-ca55-4265-8348-9eeb54baafe6",
+      "id": "17a2a4cd-38b0-454f-b142-c107e0cd49df",
       "name": "Text File Extractor"
     },
     {
-      "parameters": {
-        "inputBinaryFieldName": "file"
-      },
+      "parameters": {},
       "type": "n8n-nodes-docx-converter.docxToText",
       "typeVersion": 1,
       "position": [
-        -160,
-        864
+        880,
+        752
       ],
-      "id": "91b1dc04-46c0-43f1-bb96-c6397713e484",
+      "id": "16872c91-48be-45aa-8aa1-cf16dd2cc351",
       "name": "DOCX to Text"
     },
     {
@@ -708,26 +701,26 @@
         },
         "options": {}
       },
-      "id": "chatsfly-pdf-text-check",
+      "id": "a6e8773d-7b19-4474-8724-b19d1d571b51",
       "name": "PDF Text Extracted?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        80,
-        112
+        1120,
+        0
       ]
     },
     {
       "parameters": {
         "jsCode": "const pdf = await this.helpers.getBinaryDataBuffer(0, 'file');\nif (!pdf || pdf.length === 0) throw new Error('The uploaded PDF binary is unavailable for OCR.');\nif (pdf.length > 10 * 1024 * 1024) throw new Error('This scanned PDF is too large for OCR. Please upload a PDF smaller than 10 MB.');\nreturn [{ json: { pdfBase64: pdf.toString('base64') } }];"
       },
-      "id": "chatsfly-pdf-ocr-prepare",
+      "id": "32e7878b-4583-4a31-a98d-cbc145bc3b99",
       "name": "Prepare PDF OCR",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        320,
-        320
+        1360,
+        208
       ],
       "onError": "continueErrorOutput"
     },
@@ -753,33 +746,33 @@
           "timeout": 120000
         }
       },
-      "id": "chatsfly-gemini-pdf-ocr",
+      "id": "b8052211-5ac6-4da4-a5c0-0489b1d261d5",
       "name": "Gemini PDF OCR",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        560,
-        320
+        1600,
+        208
       ],
-      "onError": "continueErrorOutput",
       "credentials": {
         "httpHeaderAuth": {
-          "id": "fuOiGPeeDZCZBaWu",
-          "name": "Gemini API Key"
+          "id": "EeIIfDudFwWMm6cV",
+          "name": "ChatsFly Automation Gate"
         }
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
         "jsCode": "const parts = $input.all().flatMap((item) => item.json.candidates?.[0]?.content?.parts || []);\nconst candidate = $input.first().json.candidates?.[0];\nif (candidate?.finishReason === 'MAX_TOKENS') throw new Error('OCR output reached the model limit. Split this PDF into smaller files and retry.');\nconst text = parts.map((part) => typeof part.text === 'string' ? part.text : '').filter(Boolean).join('\\n\\n').trim();\nif (!text) throw new Error('OCR could not read any text from this scanned PDF.');\nreturn [{ json: { text } }];"
       },
-      "id": "chatsfly-extract-pdf-ocr-text",
+      "id": "1a66a377-ff35-4c60-b1aa-3cb19eb382c9",
       "name": "Extract PDF OCR Text",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        800,
-        320
+        1840,
+        208
       ],
       "onError": "continueErrorOutput"
     },
@@ -807,13 +800,13 @@
         },
         "options": {}
       },
-      "id": "chatsfly-prepared-spreadsheet-check",
+      "id": "b1ec648d-8474-45df-b676-77528302fb3f",
       "name": "Prepared Spreadsheet Text?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        -144,
-        480
+        896,
+        368
       ]
     }
   ],
@@ -1207,13 +1200,18 @@
       ]
     }
   },
-  "active": false,
+  "active": true,
   "settings": {
     "executionOrder": "v1",
-    "binaryMode": "separate"
+    "binaryMode": "separate",
+    "availableInMCP": true
   },
+  "versionId": "69aae895-725e-43a6-a60f-fdf8f556b2bf",
   "meta": {
-    "templateCredsSetupCompleted": true
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a3dad0386a06cfe96bd97e23eccfa4fa3a908a0e24c84937245798268e35bbe5"
   },
+  "nodeGroups": [],
+  "id": "TaenKSm8no79uisF",
   "tags": []
 }

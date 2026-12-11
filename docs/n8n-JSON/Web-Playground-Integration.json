@@ -3,47 +3,32 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Web Playground Integration\nDedicated workflow for the **Next.js Chatbot Playground** and **Web Widget**.\n\n### Webhook Endpoint\n`POST /webhook/chatsfly-web-playground`\n\n### Expected Payload from Next.js `/api/playground/chat`\n```json\n{\n  \"chatbotId\": \"string\",\n  \"sessionId\": \"string\",\n  \"userMessage\": \"string\",\n  \"platform\": \"WEB\",\n  \"mediaType\": \"text\" | \"image\" | \"audio\",\n  \"mediaUrl\": \"string | null\"\n}\n```",
-        "height": 400,
-        "width": 560
-      },
-      "id": "ea22f71a-4357-424d-8129-fcfd378a1c94",
-      "name": "Setup Notes",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [
-        -928,
-        -576
-      ]
-    },
-    {
-      "parameters": {
         "httpMethod": "POST",
         "path": "chatsfly-web-playground",
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "9f179006-20cb-4489-b077-4404045237b2",
+      "id": "b8f21b66-bd1b-4d19-84b2-16a60e7a67b4",
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
       "position": [
-        -928,
-        48
+        0,
+        624
       ],
       "webhookId": "chatsfly-web-playground"
     },
     {
       "parameters": {
-        "jsCode": "// ─────────────────────────────────────────────────────────────────────────────\n// Validate & Normalize Web Playground Payload\n// Accepts POST from Next.js /api/playground/chat and validates required fields.\n// Returns normalized context for downstream nodes.\n// ─────────────────────────────────────────────────────────────────────────────\n\nconst body = $json.body || $json;\n\nconst chatbotId   = (body.chatbotId || '').trim();\nconst sessionId   = (body.sessionId || '').trim();\nconst userMessage = (body.userMessage || '').trim();\nconst platform    = (body.platform || 'PLAYGROUND').toUpperCase();\nconst channel     = (body.channel || body.platform || 'playground').toLowerCase();\nconst mediaType   = (body.mediaType || 'text').toLowerCase(); // 'text' | 'image' | 'audio'\nconst mediaUrl    = (body.mediaUrl || '').trim();\n\n// ── Validation ───────────────────────────────────────────────────────────────\nif (!chatbotId) {\n  throw new Error('Missing required field: chatbotId');\n}\nif (!sessionId) {\n  throw new Error('Missing required field: sessionId');\n}\nif (!userMessage && mediaType === 'text') {\n  throw new Error('Missing required field: userMessage (for text mediaType)');\n}\nif (mediaType !== 'text' && !mediaUrl) {\n  throw new Error(`Missing required field: mediaUrl (required for mediaType '${mediaType}')`);\n}\n\n// ── mediaUrl host allow-list ────────────────────────────────────────────────\nif (mediaUrl) {\n  let parsed = null;\n  try {\n    parsed = new URL(mediaUrl);\n  } catch (err) {\n    throw new Error('Invalid mediaUrl: not a valid absolute URL');\n  }\n\n  // https only, and only Cloudinary: both the playground upload and the widget\n  // serve attachments from there. Anything else is either a mistake or an\n  // attempt to make this host fetch something it should not.\n  if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com') {\n    throw new Error('Invalid mediaUrl: only https URLs on res.cloudinary.com are accepted');\n  }\n}\n\n// ── Normalize session prefix ─────────────────────────────────────────────────\nconst normalizedSessionId = sessionId.startsWith('web_')\n  ? sessionId\n  : 'web_' + sessionId;\n\nreturn [{\n  json: {\n    chatbotId,\n    sessionId: normalizedSessionId,\n    userMessage,\n    platform,\n    channel,\n    mediaType,\n    mediaUrl: mediaUrl || null\n  }\n}];"
+        "jsCode": "// ─────────────────────────────────────────────────────────────────────────────\n// Validate & Normalize Web Playground Payload\n// Accepts POST from Next.js /api/playground/chat and validates required fields.\n// Returns normalized context for downstream nodes.\n// ─────────────────────────────────────────────────────────────────────────────\n\nconst body = $json.body || $json;\n\nconst chatbotId   = (body.chatbotId || '').trim();\nconst sessionId   = (body.sessionId || '').trim();\nconst userMessage = (body.userMessage || '').trim();\nconst model = typeof body.model === 'string' ? body.model.trim() : '';\nconst platform    = (body.platform || 'PLAYGROUND').toUpperCase();\nconst channel     = (body.channel || body.platform || 'playground').toLowerCase();\nconst mediaType   = (body.mediaType || 'text').toLowerCase(); // 'text' | 'image' | 'audio'\nconst mediaUrl    = (body.mediaUrl || '').trim();\n\n// ── Validation ───────────────────────────────────────────────────────────────\nif (!chatbotId) {\n  throw new Error('Missing required field: chatbotId');\n}\nif (!sessionId) {\n  throw new Error('Missing required field: sessionId');\n}\nif (!userMessage && mediaType === 'text') {\n  throw new Error('Missing required field: userMessage (for text mediaType)');\n}\nif (mediaType !== 'text' && !mediaUrl) {\n  throw new Error(`Missing required field: mediaUrl (required for mediaType '${mediaType}')`);\n}\n\n// ── mediaUrl host allow-list ────────────────────────────────────────────────\nif (mediaUrl) {\n  let parsed = null;\n  try {\n    parsed = new URL(mediaUrl);\n  } catch (err) {\n    throw new Error('Invalid mediaUrl: not a valid absolute URL');\n  }\n\n  // https only, and only Cloudinary: both the playground upload and the widget\n  // serve attachments from there. Anything else is either a mistake or an\n  // attempt to make this host fetch something it should not.\n  if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com') {\n    throw new Error('Invalid mediaUrl: only https URLs on res.cloudinary.com are accepted');\n  }\n}\n\n// ── Normalize session prefix ─────────────────────────────────────────────────\nconst normalizedSessionId = sessionId.startsWith('web_')\n  ? sessionId\n  : 'web_' + sessionId;\n\nreturn [{\n  json: {\n    chatbotId,\n    sessionId: normalizedSessionId,\n    model,\n    userMessage,\n    platform,\n    channel,\n    mediaType,\n    mediaUrl: mediaUrl || null\n  }\n}];"
       },
-      "id": "8f641215-1614-4347-9531-78b30c60ec97",
+      "id": "5e6c5f97-0b1f-4b6f-84e9-4b6a0e3c1dd9",
       "name": "Validate & Normalize Payload",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -720,
-        48
+        208,
+        624
       ]
     },
     {
@@ -81,13 +66,13 @@
         },
         "options": {}
       },
-      "id": "004f9f11-8cc7-43b1-a650-9d9da56df0aa",
+      "id": "466d5b92-4da8-436a-9ef2-c3c8c5ef6044",
       "name": "Guard Valid Payload",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        -496,
-        48
+        432,
+        624
       ]
     },
     {
@@ -98,13 +83,13 @@
           "responseCode": 400
         }
       },
-      "id": "7e0b663e-52cf-47db-8988-228910e5d4b6",
+      "id": "ea501ca6-f186-49af-b64c-b45db985fe97",
       "name": "Respond 400 Invalid",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        -272,
-        224
+        656,
+        800
       ]
     },
     {
@@ -113,42 +98,42 @@
         "query": "INSERT INTO \"chatbot\".\"ChatSession\" (\"id\", \"chatbotId\", \"sessionId\", \"platform\", \"guestName\", \"profilePhoto\", \"createdAt\", \"updatedAt\")\nVALUES (\n  'cs_' || md5(random()::text || clock_timestamp()::text),\n  '{{ $('Validate & Normalize Payload').item.json.chatbotId }}',\n  '{{ $('Validate & Normalize Payload').item.json.sessionId }}',\n  'WEB',\n  'Web User',\n  NULL,\n  NOW(),\n  NOW()\n)\nON CONFLICT (\"chatbotId\", \"sessionId\")\nDO UPDATE SET\n  \"guestName\" = EXCLUDED.\"guestName\",\n  \"updatedAt\" = NOW()\nRETURNING \"sessionId\", \"platform\", \"guestName\", \"createdAt\", \"updatedAt\";",
         "options": {}
       },
-      "id": "e542a609-bbce-4e40-a75a-f4e901481852",
+      "id": "e8150a05-c3c6-42ac-b878-4ea8d8051383",
       "name": "Upsert Chat Session",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
       "position": [
-        -272,
-        48
+        656,
+        624
       ],
       "credentials": {
         "postgres": {
-          "id": "3Aiu7UNMUMPB6aNu",
-          "name": "Postgres account"
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
         }
       },
       "continueOnFail": true
     },
     {
       "parameters": {
-        "jsCode": "// ─────────────────────────────────────────────────────────────────────────────\n// Build Brain Payload\n// Constructs full payload object for Execute Core AI Brain.\n// Ensures $json contains chatbotId, sessionId, userMessage, channel, etc.\n// ─────────────────────────────────────────────────────────────────────────────\n\nconst payload = $('Validate & Normalize Payload').item.json;\n\nreturn [{\n  json: {\n    chatbotId:    payload.chatbotId,\n    sessionId:    payload.sessionId,\n    customerName: 'Web User',\n    profilePhoto: null,\n    userMessage:  payload.userMessage || '',\n    messageId: payload.messageId || '',\n    replyToMessageId: payload.replyToMessageId || '',\n    mediaType:    payload.mediaType || 'text',\n    mediaUrl:     payload.mediaUrl || null,\n    platform:     payload.platform || 'WEB',\n    channel:      payload.channel || 'web'\n  }\n}];"
+        "jsCode": "// ─────────────────────────────────────────────────────────────────────────────\n// Build Brain Payload\n// Constructs full payload object for Execute Core AI Brain.\n// Ensures $json contains chatbotId, sessionId, userMessage, channel, etc.\n// ─────────────────────────────────────────────────────────────────────────────\n\nconst payload = $('Validate & Normalize Payload').item.json;\n\nreturn [{\n  json: {\n    chatbotId:    payload.chatbotId,\n    sessionId:    payload.sessionId,\n    model:        payload.model || '',\n    customerName: 'Web User',\n    profilePhoto: null,\n    userMessage:  payload.userMessage || '',\n    messageId: payload.messageId || '',\n    replyToMessageId: payload.replyToMessageId || '',\n    mediaType:    payload.mediaType || 'text',\n    mediaUrl:     payload.mediaUrl || null,\n    platform:     payload.platform || 'WEB',\n    channel:      payload.channel || 'web'\n  }\n}];"
       },
-      "id": "a86439e1-9109-4a16-af41-176133181f0f",
+      "id": "aafac680-357c-457d-8eba-3f63ce2f18fc",
       "name": "Build Brain Payload",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -48,
-        48
+        880,
+        624
       ]
     },
     {
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "rXK4xU4dY9NETqjB",
+          "value": "h2i3yuXfNKoPKInm",
           "mode": "list",
-          "cachedResultUrl": "/workflow/rXK4xU4dY9NETqjB",
+          "cachedResultUrl": "/workflow/h2i3yuXfNKoPKInm",
           "cachedResultName": "Core-AI-Brain"
         },
         "workflowInputs": {
@@ -165,7 +150,8 @@
             "channel": "={{ $json.channel }}",
             "mediaAuthHeader": "={{ $json.mediaAuthHeader || '' }}",
             "messageId": "={ $json.messageId || '' }",
-            "replyToMessageId": "={ $json.replyToMessageId || '' }"
+            "replyToMessageId": "={ $json.replyToMessageId || '' }",
+            "model": "={{ $json.model }}"
           },
           "matchingColumns": [],
           "schema": [
@@ -181,6 +167,15 @@
             {
               "id": "sessionId",
               "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "model",
+              "displayName": "model",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -285,13 +280,13 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "94e0aa05-ea90-4091-9df8-6a0994d8086e",
+      "id": "90035d40-eee9-4822-9dc7-a0d241ded9b4",
       "name": "Execute Core AI Brain",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        176,
-        48
+        1104,
+        624
       ],
       "continueOnFail": true
     },
@@ -299,13 +294,13 @@
       "parameters": {
         "jsCode": "// ─────────────────────────────────────────────────────────────────────────────\n// Build Web Response\n// Assembles the structured JSON response to return to the Next.js API route.\n// Response shape: { replyText, galleryImages, isOrderCreated, promptTokens, completionTokens, totalTokens, costUsd, costBdt, creditsSpent, billingOk, session }\n// Includes null-safety for when Core-AI-Brain errors (continueOnFail=true).\n// ─────────────────────────────────────────────────────────────────────────────\n\nlet brainOutput = {};\ntry {\n  brainOutput = $('Execute Core AI Brain').item.json || {};\n} catch (e) {\n  brainOutput = {};\n}\n\nconst sessionData = $('Upsert Chat Session').item.json || {};\nconst normPayload = $('Validate & Normalize Payload').item.json || {};\n\n// If Core-AI-Brain errored, brainOutput may have an 'error' key — use fallback\nconst hadError = !!brainOutput.error;\nconst replyText = (!hadError && brainOutput.replyText) || '';\nconst galleryImages = (!hadError && brainOutput.galleryImages) || [];\nconst isOrderCreated = (!hadError && brainOutput.isOrderCreated) || false;\nconst promptTokens = (!hadError && brainOutput.promptTokens) || 0;\nconst completionTokens = (!hadError && brainOutput.completionTokens) || 0;\nconst totalTokens = (!hadError && brainOutput.totalTokens) || 0;\nconst costUsd = (!hadError && brainOutput.costUsd) || 0;\nconst costBdt = (!hadError && brainOutput.costBdt) || 0;\n\n// n8n নিজেই কি credit কেটেছে? — এটাই দ্বিগুণ চার্জ আটকায়। Core-AI-Brain-এর\n// 'Billing API' সফল হলে true আসে, আর তখন Next.js আর কাটে না।\n// (এখানে false মানে \"n8n পারেনি\" — যেমন Next.js লোকালহোস্টে চলার সময়, যখন\n//  n8n প্ল্যাটফর্মের URL-এ পৌঁছাতেই পারে না।)\nconst creditsSpent = (!hadError && brainOutput.creditsSpent) || 0;\nconst billingOk = (!hadError && brainOutput.billingOk === true) || false;\n\n// Pull session info from the Upsert Chat Session RETURNING clause\nconst session = {\n  sessionId: sessionData.sessionId || normPayload.sessionId,\n  platform: 'WEB',\n  guestName: sessionData.guestName || 'Web User',\n  updatedAt: sessionData.updatedAt || new Date().toISOString()\n};\n\nreturn [{\n  json: {\n    replyText,\n    galleryImages,\n    isOrderCreated,\n    promptTokens,\n    completionTokens,\n    totalTokens,\n    costUsd,\n    costBdt,\n    creditsSpent,\n    billingOk,\n    session\n  }\n}];"
       },
-      "id": "70b11256-3df6-444d-92b5-86f2569761ab",
+      "id": "cb463109-6b5b-4c02-ac0e-c137065db4e2",
       "name": "Build Web Response",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        400,
-        48
+        1328,
+        624
       ]
     },
     {
@@ -316,13 +311,13 @@
           "responseCode": 200
         }
       },
-      "id": "5614ada4-8735-4fbd-ab1a-88aa852f3b55",
+      "id": "1047aeeb-5d34-49fc-afc1-460bb50be131",
       "name": "Respond to Webhook",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        608,
-        48
+        1536,
+        624
       ]
     }
   ],
@@ -417,13 +412,14 @@
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
-    "availableInMCP": false
+    "availableInMCP": true
   },
-  "versionId": "2f4f6e5f-7ca6-4b6e-ac48-d420966bd72a",
+  "versionId": "9f933734-1601-481e-a27f-21281266ea57",
   "meta": {
-    "instanceId": "087b209646b6dd079cf9977ee44d15bba80c68ee014d83be255b66d73cfc7dfb"
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a3dad0386a06cfe96bd97e23eccfa4fa3a908a0e24c84937245798268e35bbe5"
   },
   "nodeGroups": [],
-  "id": "JdnZXw2TdvUGFtys",
+  "id": "2CAOHWK5JSjfjp3k",
   "tags": []
 }

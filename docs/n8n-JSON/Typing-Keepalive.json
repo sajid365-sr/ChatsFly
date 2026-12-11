@@ -5,28 +5,26 @@
       "parameters": {
         "inputSource": "passthrough"
       },
-      "id": "tk-trigger",
+      "id": "c097a59b-2b14-4e39-863e-bbee64937004",
       "name": "Execute Workflow Trigger",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
       "position": [
         0,
-        0
+        80
       ]
     },
     {
       "parameters": {
-        "resume": "timeInterval",
-        "amount": 7,
-        "unit": "seconds"
+        "amount": 7
       },
-      "id": "tk-wait",
+      "id": "ea2c3379-fa61-427e-85c6-937eda85ad71",
       "name": "Wait 7s",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        220,
-        0
+        224,
+        80
       ],
       "webhookId": "typing-keepalive-wait"
     },
@@ -36,18 +34,18 @@
         "query": "SELECT EXISTS(\n  SELECT 1 FROM \"chatbot\".\"ChatMessage\"\n  WHERE \"chatbotId\" = '{{ $('Execute Workflow Trigger').item.json.chatbotId }}'\n    AND \"sessionId\" = '{{ $('Execute Workflow Trigger').item.json.sessionId }}'\n    AND \"role\" = 'assistant'\n    AND \"timestamp\" >= '{{ $('Execute Workflow Trigger').item.json.startedAt }}'::timestamptz - INTERVAL '2 seconds'\n) AS \"done\";",
         "options": {}
       },
-      "id": "tk-check",
+      "id": "0b006509-f51c-4608-889f-99c18bb8b4b4",
       "name": "Check Done",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
       "position": [
-        440,
-        0
+        448,
+        80
       ],
       "credentials": {
         "postgres": {
-          "id": "3Aiu7UNMUMPB6aNu",
-          "name": "Postgres account"
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
         }
       }
     },
@@ -55,13 +53,13 @@
       "parameters": {
         "jsCode": "// Stop as soon as the assistant row exists, or after ~42 s. Measuring the\n// elapsed time (instead of counting iterations) keeps the limit honest even if\n// a wait is longer than requested.\nconst rawDone = $json.done;\nconst done = rawDone === true || rawDone === 'true' || rawDone === 1 || rawDone === '1';\nconst startedAt = Date.parse($('Execute Workflow Trigger').item.json.startedAt || '');\nconst elapsed = Number.isFinite(startedAt) ? Date.now() - startedAt : Infinity;\nreturn [{ json: { shouldContinue: !done && elapsed < 42000 } }];"
       },
-      "id": "tk-decide",
+      "id": "e83d0ac5-7234-46b7-8d7a-c4acc7117206",
       "name": "Should Continue?",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        660,
-        0
+        656,
+        80
       ]
     },
     {
@@ -89,13 +87,13 @@
         },
         "options": {}
       },
-      "id": "tk-if",
+      "id": "7ef30ac4-f08d-4d4d-899f-bd5da175f6d8",
       "name": "Continue?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
         880,
-        0
+        80
       ]
     },
     {
@@ -109,28 +107,29 @@
           "timeout": 3000
         }
       },
-      "id": "tk-typing",
+      "id": "7295a883-5b50-4a5f-8719-fd9a688e285d",
       "name": "Send Typing",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1100,
-        -80
+        1104,
+        0
       ],
       "onError": "continueRegularOutput"
     },
     {
       "parameters": {},
-      "id": "tk-stop",
+      "id": "2165278e-108c-4421-bb49-3ba09f805b6e",
       "name": "Stop",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        1100,
-        80
+        1104,
+        160
       ]
     }
   ],
+  "pinData": {},
   "connections": {
     "Execute Workflow Trigger": {
       "main": [
@@ -206,11 +205,18 @@
       ]
     }
   },
+  "active": true,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
   },
-  "active": false,
-  "pinData": {},
-  "tags": [],
-  "id": "TypeKeepAlive001"
+  "versionId": "956eeedd-11b8-45f5-b318-19e2b36c71ee",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a3dad0386a06cfe96bd97e23eccfa4fa3a908a0e24c84937245798268e35bbe5"
+  },
+  "nodeGroups": [],
+  "id": "0atNwN1M1ca6OKEN",
+  "tags": []
 }

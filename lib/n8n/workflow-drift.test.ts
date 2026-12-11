@@ -144,6 +144,22 @@ describe("each adapter declares the channel it is", () => {
 });
 
 describe("the brain call", () => {
+  it("passes the resolved playground model through to Core-AI-Brain", () => {
+    const workflow = loadWorkflow("Web-Playground-Integration.json");
+    const normalize = workflow.nodes.find((node) => node.name === "Validate & Normalize Payload");
+    const buildPayload = workflow.nodes.find((node) => node.name === "Build Brain Payload");
+    const brain = workflow.nodes.find((node) => node.name === "Execute Core AI Brain");
+    const inputs = brain?.parameters?.workflowInputs as {
+      value?: Record<string, unknown>;
+      schema?: Array<{ id?: string }>;
+    } | undefined;
+
+    expect(String(normalize?.parameters?.jsCode)).toContain("const model = typeof body.model === 'string'");
+    expect(String(buildPayload?.parameters?.jsCode)).toMatch(/model:\s+payload\.model \|\| ''/);
+    expect(inputs?.value?.model).toBe("={{ $json.model }}");
+    expect(inputs?.schema?.map((field) => field.id)).toContain("model");
+  });
+
   it("is made by every caller against the same workflow", () => {
     // Four workflows invoke Core-AI-Brain. Pointing one at a different id — or
     // at the placeholder an export can carry — leaves that channel unable to

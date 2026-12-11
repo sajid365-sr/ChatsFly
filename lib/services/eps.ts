@@ -1,201 +1,105 @@
-/**
- * EPS (Easy Payment System) — Service Layer
- * ─────────────────────────────────────────────────────────────────────────────
- * Bangladesh Bank-licensed PSO (Payment System Operator)।
- * Supports: Visa, MasterCard, Amex, bKash, Nagad, Rocket, Internet Banking।
- *
- * দুটি integration mode:
- *   1. Hosted Checkout (Redirect) — আমরা এটি ব্যবহার করি (simplest, PCI-DSS safe)
- *   2. Direct API — custom UI, আমাদের দরকার নেই
- *
- * IPN (Instant Payment Notification):
- *   - EPS AES-256-CBC-তে payload encrypt করে POST করে
- *   - আমরা decrypt করে transaction finalize করি
- *
- * Docs: https://www.eps.com.bd/eps-gateway
- * SDK: https://github.com/EPS-PG/EPS_Nodejs
- */
-
 import "server-only";
-import crypto from "crypto";
+import { createHmac, randomInt } from "crypto";
 import { Prisma } from "@prisma/client";
 
-// ─── Environment helpers ──────────────────────────────────────────────────────
+export type EpsEnvironment = "sandbox" | "production";
 
-export function getEpsConfig() {
-  const storeId = process.env.EPS_STORE_ID;
-  const storePassword = process.env.EPS_STORE_PASSWORD;
-  const apiBase =
-    process.env.EPS_API_BASE || "https://sandbox.eps.com.bd/api/v1";
-  const ipnKey = process.env.EPS_IPN_KEY || storePassword || "";
-
-  return { storeId, storePassword, apiBase, ipnKey };
+interface EpsConfig {
+  username: string;
+  password: string;
+  merchantId: string;
+  storeId: string;
+  hashKey: string;
+  apiBase: string;
 }
 
-export function isEpsConfigured(): boolean {
-  const { storeId, storePassword } = getEpsConfig();
-  return Boolean(storeId && storePassword);
+interface CachedToken {
+  token: string;
+  expiresAt: number;
 }
 
-// ─── Checkout Initiation ──────────────────────────────────────────────────────
+const API_BASES: Record<EpsEnvironment, string> = {
+  sandbox: "https://sandboxpgapi.eps.com.bd/v1",
+  production: "https://pgapi.eps.com.bd/v1",
+};
+
+const tokenCache: Partial<Record<EpsEnvironment, CachedToken>> = {};
+
+/**
+ * How long to cache a token when EPS' `expireDate` is unusable or already past.
+ *
+ * ⚠️ The sandbox currently returns an `expireDate` (and JWT `exp`) equal to —
+ *    or a few seconds *before* — the moment the token is issued, yet the token
+ *    is still accepted by the engine. Rejecting it on the expiry check made
+ *    every sandbox checkout fail with "EPS returned an invalid token expiry".
+ *    A short fallback keeps the working token cached without trusting a value
+ *    that is demonstrably wrong.
+ */
+const TOKEN_FALLBACK_TTL_MS = 5 * 60_000;
+
+export function getEpsConfig(
+  environment: EpsEnvironment
+): EpsConfig | null {
+  const prefix = environment === "sandbox" ? "EPS_SANDBOX" : "EPS_PRODUCTION";
+  const values = {
+    username: process.env[`${prefix}_USERNAME`],
+    password: process.env[`${prefix}_PASSWORD`],
+    merchantId: process.env[`${prefix}_MERCHANT_ID`],
+    storeId:
+      process.env[`${prefix}_STORE_ID`] ||
+      (environment === "sandbox" ? process.env.EPS_STORE_ID : undefined),
+    hashKey: process.env[`${prefix}_HASH_KEY`],
+  };
+
+  if (Object.values(values).some((value) => !value?.trim())) {
+    return null;
+  }
+
+  return {
+    username: values.username!,
+    password: values.password!,
+    merchantId: values.merchantId!,
+    storeId: values.storeId!,
+    hashKey: values.hashKey!,
+    apiBase: API_BASES[environment],
+  };
+}
+
+export function isEpsConfigured(environment: EpsEnvironment): boolean {
+  return getEpsConfig(environment) !== null;
+}
+
+export function generateEpsHash(value: string, hashKey: string): string {
+  return createHmac("sha512", Buffer.from(hashKey, "utf8"))
+    .update(value, "utf8")
+    .digest("base64");
+}
+
+export function createEpsTransactionId(now = Date.now()): string {
+  return `${now}${randomInt(0, 1_000_000).toString().padStart(6, "0")}`;
+}
 
 export interface EpsCheckoutParams {
   tranId: string;
   amount: number;
-  currency?: string;
   customerName: string;
   customerEmail: string;
   customerPhone?: string;
   successUrl: string;
   failUrl: string;
   cancelUrl: string;
-  ipnUrl: string;
   productName?: string;
   productCategory?: string;
-  /** আমাদের custom metadata — EPS-এ cus_add1 field-এ পাঠানো হয় */
-  metadata?: Record<string, string>;
+  customerAddress?: string;
+  customerCity?: string;
+  customerState?: string;
+  customerPostcode?: string;
 }
 
 export interface EpsCheckoutResponse {
-  /** EPS-এর redirect URL — merchant এখানে যাবে */
   gatewayUrl: string;
-  /** EPS-এর নিজের transaction reference */
-  sessionKey?: string;
+  transactionId: string;
 }
-
-/**
- * EPS checkout session শুরু করে এবং gateway URL দেয়।
- *
- * ⚠️ EPS Hosted Checkout flow:
- *   1. আমরা POST করি EPS API-তে (init endpoint)
- *   2. EPS একটি redirect URL দেয়
- *   3. Merchant সেই URL-এ redirect হয়
- *   4. Payment শেষে EPS আমাদের successUrl/failUrl-এ redirect করে
- *   5. EPS আমাদের ipnUrl-এ encrypted IPN পাঠায়
- */
-export async function initiateEpsCheckout(
-  params: EpsCheckoutParams
-): Promise<EpsCheckoutResponse> {
-  const { storeId, storePassword, apiBase } = getEpsConfig();
-
-  if (!storeId || !storePassword) {
-    throw new Error("EPS credentials not configured (EPS_STORE_ID, EPS_STORE_PASSWORD)");
-  }
-
-  const payload = {
-    store_id: storeId,
-    store_passwd: storePassword,
-    tran_id: params.tranId,
-    total_amount: params.amount,
-    currency: params.currency ?? "BDT",
-    success_url: params.successUrl,
-    fail_url: params.failUrl,
-    cancel_url: params.cancelUrl,
-    ipn_url: params.ipnUrl,
-    product_name: params.productName ?? "ChatsFly Subscription",
-    product_category: params.productCategory ?? "SaaS",
-    product_profile: "general",
-    cus_name: params.customerName,
-    cus_email: params.customerEmail,
-    cus_phone: params.customerPhone ?? "N/A",
-    cus_add1: params.metadata ? JSON.stringify(params.metadata) : "",
-    cus_city: "Dhaka",
-    cus_country: "Bangladesh",
-    shipping_method: "NO",
-    ship_name: params.customerName,
-    ship_add1: "N/A",
-    ship_city: "Dhaka",
-    ship_country: "Bangladesh",
-    value_a: params.tranId, // আমাদের session reference echo
-  };
-
-  const initUrl = `${apiBase.replace(/\/$/, "")}/payment/init`;
-
-  const response = await fetch(initUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams(
-      Object.entries(payload).reduce(
-        (acc, [k, v]) => ({ ...acc, [k]: String(v ?? "") }),
-        {} as Record<string, string>
-      )
-    ).toString(),
-  });
-
-  if (!response.ok) {
-    const text = await response.text().catch(() => "unknown");
-    throw new Error(`EPS init failed (HTTP ${response.status}): ${text}`);
-  }
-
-  const data = (await response.json()) as Record<string, unknown>;
-  console.log("[EPS_CHECKOUT_INIT]", {
-    tran_id: params.tranId,
-    status: data.status,
-  });
-
-  if (
-    typeof data.status !== "string" ||
-    !["SUCCESS", "success"].includes(data.status)
-  ) {
-    throw new Error(
-      `EPS checkout init failed: ${data.failedreason ?? data.status ?? "Unknown error"}`
-    );
-  }
-
-  const gatewayUrl = String(data.GatewayPageURL ?? data.gateway_url ?? "");
-  if (!gatewayUrl) {
-    throw new Error("EPS did not return a gateway URL");
-  }
-
-  return {
-    gatewayUrl,
-    sessionKey: typeof data.sessionkey === "string" ? data.sessionkey : undefined,
-  };
-}
-
-// ─── IPN Decryption ──────────────────────────────────────────────────────────
-
-/**
- * EPS-এর AES-256-CBC encrypted IPN payload decrypt করে।
- *
- * EPS IPN format:
- *   POST body: { payload: "<base64-encoded AES-256-CBC ciphertext>" }
- *
- * Key derivation:
- *   - Key: SHA-256 hash of store_passwd (32 bytes)
- *   - IV: প্রথম 16 bytes of SHA-256 hash of store_passwd
- *
- * ⚠️ এই decryption scheme EPS-এর official Node.js SDK অনুসরণ করে।
- */
-export function decryptEpsIpn(
-  encryptedPayload: string,
-  storePassword: string
-): Record<string, unknown> {
-  try {
-    // Key = SHA256(store_passwd) → 32 bytes
-    const keyHash = crypto
-      .createHash("sha256")
-      .update(storePassword)
-      .digest();
-
-    // IV = প্রথম 16 bytes of SHA256(store_passwd)
-    const iv = keyHash.slice(0, 16);
-
-    const decipher = crypto.createDecipheriv("aes-256-cbc", keyHash, iv);
-
-    const decrypted =
-      decipher.update(encryptedPayload, "base64", "utf8") +
-      decipher.final("utf8");
-
-    return JSON.parse(decrypted) as Record<string, unknown>;
-  } catch (err) {
-    throw new Error(
-      `EPS IPN decryption failed: ${err instanceof Error ? err.message : String(err)}`
-    );
-  }
-}
-
-// ─── Status Normalization ─────────────────────────────────────────────────────
 
 export type EpsNormalizedStatus =
   | "complete"
@@ -203,20 +107,220 @@ export type EpsNormalizedStatus =
   | "cancelled"
   | "pending";
 
-/**
- * EPS-এর বিভিন্ন status string → আমাদের normalized status।
- *
- * EPS status values:
- *   VALID / VALIDATED → complete
- *   FAILED / DECLINED → failed
- *   CANCELLED / CANCEL → cancelled
- *   PENDING / PROCESSING → pending
- */
+async function readJsonObject(response: Response): Promise<Record<string, unknown>> {
+  let value: unknown;
+  try {
+    value = await response.json();
+  } catch {
+    throw new Error("EPS returned an invalid JSON response");
+  }
+
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("EPS returned an invalid response");
+  }
+
+  return value as Record<string, unknown>;
+}
+
+function providerError(data: Record<string, unknown>): string | null {
+  const message = data.ErrorMessage ?? data.errorMessage;
+  return typeof message === "string" && message.trim() ? message : null;
+}
+
+function requireEpsConfig(environment: EpsEnvironment): EpsConfig {
+  const config = getEpsConfig(environment);
+  if (!config) {
+    throw new Error(
+      `EPS ${environment} credentials are not configured. Set EPS_${environment === "sandbox" ? "SANDBOX" : "PRODUCTION"}_USERNAME, PASSWORD, MERCHANT_ID, STORE_ID, and HASH_KEY.`
+    );
+  }
+  return config;
+}
+
+async function getEpsToken(
+  environment: EpsEnvironment,
+  config: EpsConfig
+): Promise<string> {
+  const cached = tokenCache[environment];
+  if (cached && cached.expiresAt > Date.now() + 60_000) {
+    return cached.token;
+  }
+
+  const response = await fetch(`${config.apiBase}/Auth/GetToken`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-hash": generateEpsHash(config.username, config.hashKey),
+    },
+    body: JSON.stringify({
+      userName: config.username,
+      password: config.password,
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const data = await readJsonObject(response);
+
+  if (!response.ok) {
+    throw new Error(`EPS authentication failed (HTTP ${response.status})`);
+  }
+
+  const message = providerError(data);
+  if (message) {
+    throw new Error(`EPS authentication failed: ${message}`);
+  }
+
+  if (typeof data.token !== "string" || !data.token.trim()) {
+    throw new Error("EPS authentication response is missing its token");
+  }
+
+  // Treat `expireDate` as advisory rather than a hard failure. Use it when it
+  // is genuinely in the future; otherwise fall back to a short cache window
+  // (see TOKEN_FALLBACK_TTL_MS for the sandbox quirk this handles).
+  const parsedExpiry =
+    typeof data.expireDate === "string" ? Date.parse(data.expireDate) : NaN;
+  const expiresAt =
+    Number.isFinite(parsedExpiry) && parsedExpiry > Date.now()
+      ? parsedExpiry
+      : Date.now() + TOKEN_FALLBACK_TTL_MS;
+
+  tokenCache[environment] = { token: data.token, expiresAt };
+  return data.token;
+}
+
+export async function initiateEpsCheckout(
+  params: EpsCheckoutParams,
+  environment: EpsEnvironment = "production"
+): Promise<EpsCheckoutResponse> {
+  const config = requireEpsConfig(environment);
+  const token = await getEpsToken(environment, config);
+  const payload = {
+    merchantId: config.merchantId,
+    storeId: config.storeId,
+    CustomerOrderId: `Order${params.tranId}`,
+    merchantTransactionId: params.tranId,
+    transactionTypeId: 1,
+    financialEntityId: 0,
+    transitionStatusId: 0,
+    totalAmount: params.amount,
+    ipAddress: "0.0.0.0",
+    version: "1",
+    successUrl: params.successUrl,
+    failUrl: params.failUrl,
+    cancelUrl: params.cancelUrl,
+    customerName: params.customerName,
+    customerEmail: params.customerEmail,
+    CustomerAddress: params.customerAddress || "Dhaka",
+    CustomerAddress2: "",
+    CustomerCity: params.customerCity || "Dhaka",
+    CustomerState: params.customerState || "Dhaka",
+    CustomerPostcode: params.customerPostcode || "1200",
+    CustomerCountry: "BD",
+    CustomerPhone: params.customerPhone || "N/A",
+    ShipmentName: params.customerName,
+    ShipmentAddress: params.customerAddress || "Dhaka",
+    ShipmentAddress2: "",
+    ShipmentCity: params.customerCity || "Dhaka",
+    ShipmentState: params.customerState || "Dhaka",
+    ShipmentPostcode: params.customerPostcode || "1200",
+    ShipmentCountry: "BD",
+    ValueA: params.tranId,
+    ValueB: "",
+    ValueC: "",
+    ValueD: "",
+    ShippingMethod: "NO",
+    NoOfItem: "1",
+    ProductName: params.productName || "ChatsFly Subscription",
+    ProductProfile: "general",
+    ProductCategory: params.productCategory || "SaaS",
+    ProductList: [],
+  };
+
+  const response = await fetch(`${config.apiBase}/EPSEngine/InitializeEPS`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      "x-hash": generateEpsHash(params.tranId, config.hashKey),
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const data = await readJsonObject(response);
+
+  if (!response.ok) {
+    throw new Error(`EPS checkout initialization failed (HTTP ${response.status})`);
+  }
+
+  const message = providerError(data);
+  if (message || data.ErrorCode) {
+    throw new Error(`EPS checkout initialization failed: ${message || "Provider error"}`);
+  }
+
+  if (typeof data.RedirectURL !== "string" || typeof data.TransactionId !== "string") {
+    throw new Error("EPS checkout response is missing its redirect URL or transaction ID");
+  }
+
+  const redirectUrl = new URL(data.RedirectURL);
+  if (
+    redirectUrl.protocol !== "https:" ||
+    !["pg.eps.com.bd", "sandboxpg.eps.com.bd"].includes(redirectUrl.hostname)
+  ) {
+    throw new Error("EPS returned an unexpected checkout URL");
+  }
+
+  return {
+    gatewayUrl: redirectUrl.toString(),
+    transactionId: data.TransactionId,
+  };
+}
+
+export async function verifyEpsTransaction(
+  merchantTransactionId: string,
+  environment: EpsEnvironment = "production"
+): Promise<{ status: EpsNormalizedStatus; raw: Record<string, unknown> }> {
+  const config = requireEpsConfig(environment);
+  const token = await getEpsToken(environment, config);
+  const url = new URL(
+    `${config.apiBase}/EPSEngine/CheckMerchantTransactionStatus`
+  );
+  url.searchParams.set("merchantTransactionId", merchantTransactionId);
+
+  const response = await fetch(url, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "x-hash": generateEpsHash(merchantTransactionId, config.hashKey),
+    },
+    signal: AbortSignal.timeout(15_000),
+  });
+  const data = await readJsonObject(response);
+
+  if (!response.ok) {
+    throw new Error(`EPS transaction verification failed (HTTP ${response.status})`);
+  }
+
+  const message = providerError(data);
+  if (message || data.ErrorCode) {
+    throw new Error(`EPS transaction verification failed: ${message || "Provider error"}`);
+  }
+
+  const returnedId = data.MerchantTransactionId ?? data.merchantTransactionId;
+  if (typeof returnedId === "string" && returnedId !== merchantTransactionId) {
+    throw new Error("EPS returned a different merchant transaction ID");
+  }
+
+  return { status: normalizeEpsStatus(data), raw: data };
+}
+
 export function normalizeEpsStatus(
   data: Record<string, unknown>
 ): EpsNormalizedStatus {
   const raw = String(
-    data.status ?? data.payment_status ?? data.tran_status ?? ""
+    data.Status ??
+      data.status ??
+      data.payment_status ??
+      data.tran_status ??
+      ""
   ).toUpperCase();
 
   if (["VALID", "VALIDATED", "PAID", "SUCCESS"].includes(raw)) {
@@ -234,67 +338,70 @@ export function normalizeEpsStatus(
   return "pending";
 }
 
-// ─── Metadata builder ─────────────────────────────────────────────────────────
+export function isEpsAmountMatch(
+  actual: unknown,
+  expected: number
+): boolean {
+  if (typeof actual !== "number" && typeof actual !== "string") {
+    return false;
+  }
 
-/**
- * EPS IPN/verify response থেকে DB-তে রাখার মতো metadata তৈরি।
- */
+  const actualAmount = Number(actual);
+  return (
+    Number.isFinite(actualAmount) &&
+    Math.round(actualAmount * 100) === Math.round(expected * 100)
+  );
+}
+
 export function buildEpsMetadata(
   data: Record<string, unknown>
 ): Prisma.InputJsonObject {
-  return {
-    ...(data.tran_id ? { eps_tran_id: String(data.tran_id) } : {}),
-    ...(data.val_id ? { eps_val_id: String(data.val_id) } : {}),
-    ...(data.bank_tran_id
-      ? { bank_tran_id: String(data.bank_tran_id) }
-      : {}),
-    ...(data.card_type
-      ? { payment_method: String(data.card_type).toLowerCase() }
-      : {}),
-    ...(data.currency ? { currency: String(data.currency) } : {}),
-    eps_status: String(data.status ?? ""),
-    ipn_received: true,
-    ipn_received_at: new Date().toISOString(),
+  const getValue = (...keys: string[]) => {
+    const value = keys.map((key) => data[key]).find((item) => item != null);
+    return value == null ? undefined : String(value);
   };
-}
 
-// ─── Payment Verification (optional fallback) ─────────────────────────────────
-
-/**
- * EPS-এর transaction validation API দিয়ে payment verify করে।
- *
- * ⚠️ এটি IPN-এর backup — IPN পৌঁছালে এটি দরকার নেই।
- *   Success page-এ polling-এর জন্য ব্যবহার করা হয়।
- */
-export async function verifyEpsTransaction(
-  tranId: string
-): Promise<{ status: EpsNormalizedStatus; raw: Record<string, unknown> }> {
-  const { storeId, storePassword, apiBase } = getEpsConfig();
-
-  if (!storeId || !storePassword) {
-    throw new Error("EPS credentials not configured");
-  }
-
-  const verifyUrl = `${apiBase.replace(/\/$/, "")}/payment/verify`;
-
-  const response = await fetch(verifyUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      store_id: storeId,
-      store_passwd: storePassword,
-      val_id: tranId,
-      format: "json",
-    }).toString(),
-  });
-
-  if (!response.ok) {
-    throw new Error(`EPS verify request failed (HTTP ${response.status})`);
-  }
-
-  const data = (await response.json()) as Record<string, unknown>;
   return {
-    status: normalizeEpsStatus(data),
-    raw: data,
+    ...(getValue("MerchantTransactionId", "merchantTransactionId", "tran_id")
+      ? {
+          eps_merchant_transaction_id: getValue(
+            "MerchantTransactionId",
+            "merchantTransactionId",
+            "tran_id"
+          )!,
+        }
+      : {}),
+    ...(getValue("EpsTransactionId", "EPSTransactionId", "TransactionId")
+      ? {
+          eps_transaction_id: getValue(
+            "EpsTransactionId",
+            "EPSTransactionId",
+            "TransactionId"
+          )!,
+        }
+      : {}),
+    ...(getValue("TotalAmount", "totalAmount", "amount")
+      ? {
+          eps_total_amount: getValue("TotalAmount", "totalAmount", "amount")!,
+        }
+      : {}),
+    ...(getValue("TransactionDate", "transactionDate")
+      ? {
+          eps_transaction_date: getValue(
+            "TransactionDate",
+            "transactionDate"
+          )!,
+        }
+      : {}),
+    ...(getValue("FinancialEntity", "financialEntity")
+      ? {
+          financial_entity: getValue("FinancialEntity", "financialEntity")!,
+        }
+      : {}),
+    ...(getValue("ErrorCode", "errorCode")
+      ? { eps_error_code: getValue("ErrorCode", "errorCode")! }
+      : {}),
+    eps_status: getValue("Status", "status") ?? "",
+    verified_at: new Date().toISOString(),
   };
 }

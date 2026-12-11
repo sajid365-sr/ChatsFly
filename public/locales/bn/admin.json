@@ -233,6 +233,20 @@
     "empty": "কোনো record পাওয়া যায়নি।",
     "loadError": "Billing data load করা যায়নি।",
     "refresh": "Refresh",
+    "epsTest": {
+      "trigger": "EPS Sandbox Test",
+      "starting": "Sandbox খোলা হচ্ছে…",
+      "description": "শুধু ১ BDT Sandbox checkout শুরু হবে; customer plan বা payment record বদলাবে না।",
+      "results": {
+        "complete": "EPS Sandbox payment সফলভাবে verify হয়েছে।",
+        "failed": "EPS Sandbox test payment ব্যর্থ হয়েছে।",
+        "cancelled": "EPS Sandbox test বাতিল হয়েছে।",
+        "pending": "EPS Sandbox transaction এখনো pending আছে।",
+        "notConfigured": "EPS Sandbox credentials configure করা নেই।",
+        "amountMismatch": "EPS Sandbox ভিন্ন amount ফেরত দিয়েছে।",
+        "error": "EPS Sandbox test verify করা যায়নি।"
+      }
+    },
     "stats": {
       "totalRevenue": "Total Revenue",
       "mrr": "Monthly Revenue (MRR)",
@@ -660,6 +674,7 @@
       "perMillion": "প্রতি 1M Token-এ",
       "empty": "আপনার Search বা Filter-এর সাথে কোনো Model মেলেনি।",
       "deprecatedBadge": "🔴 Deprecated",
+      "internalOnlyBadge": "Internal Only",
       "presetBadge": "{{tier}} Preset ({{credits}} Cr)",
       "customPro": "Custom Pro",
       "deprecatedTooltip": "এই Model-টি OpenRouter Deprecated করেছে, তাই Merchant-দের জন্য চালু করা যাবে না।",
@@ -722,6 +737,8 @@
       "completionLabel": "Completion (Output):",
       "merchantActiveLabel": "Merchant Active (Pro Merchant)",
       "merchantActiveHint": "চালু করলে Pro Merchant-রা Bot Settings-এ এই Model বাছতে পারবেন",
+      "internalOnlyLabel": "Internal Only (Staff)",
+      "internalOnlyHint": "চালু করলে Merchant-রা এই Model দেখবে না। Merchant Active থাকা লাগবে; কেবল internal role (বা Admin) অ্যাকাউন্ট বাছতে পারবে।",
       "creditTitle": "Credit খরচ",
       "creditPerReply": "প্রতি reply-তে Credit খরচ",
       "creditHint": "যে সংখ্যাটা সত্যিই কাটা হয় এটাই সেটা — Merchant-এর একটি reply-তে ঠিক এই সংখ্যক Credit যায়। এই Model-এর বিলের একমাত্র নিয়ন্ত্রণ এটাই।",
@@ -781,6 +798,28 @@
     "loading": "n8n ইঞ্জিন ও সিস্টেম হেলথ চেক করা হচ্ছে…",
     "refreshSuccess": "সিস্টেম হেলথ মেট্রিক্স সফলভাবে আপডেট হয়েছে!",
     "refreshError": "সিস্টেম হেলথ রিফ্রেশ করা যায়নি।"
+  },
+  "featureFlags": {
+    "title": "Feature Flags",
+    "description": "কোড production-এ বন্ধ অবস্থায় deploy করুন, তারপর environment, role বা নির্দিষ্ট account-এর জন্য চালু করুন।",
+    "loading": "Feature Flag লোড হচ্ছে…",
+    "loadError": "Feature Flag লোড করা যায়নি।",
+    "saveError": "Feature Flag সেভ করা যায়নি।",
+    "saved": "Feature Flag সেভ হয়েছে।",
+    "environment": "Environments",
+    "allEnvironments": "কিছু select না করলে সব environment",
+    "roles": "Roles (কমা দিয়ে আলাদা)",
+    "rolesPlaceholder": "internal, admin",
+    "rollout": "Rollout %",
+    "save": "Save",
+    "on": "ON",
+    "off": "OFF",
+    "flags": {
+      "internal_ai_models": {
+        "label": "Internal AI Models",
+        "description": "Merchant catalogue-এর সাথে staff-only Model-ও দেখানো হবে।"
+      }
+    }
   },
   "pricing": {
     "title": "প্রাইসিং ও ছাড়",

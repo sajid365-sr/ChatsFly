@@ -6,6 +6,7 @@ import { finalizePayment } from "@/lib/services/payments";
 import {
   verifyEpsTransaction,
   buildEpsMetadata,
+  isEpsAmountMatch,
   isEpsConfigured,
 } from "@/lib/services/eps";
 
@@ -68,31 +69,8 @@ export async function POST(req: Request) {
       });
     }
 
-    // ── Development bypass (sandbox / mock) ──────────────────────────────────
-    const apiBase = process.env.EPS_API_BASE || "";
-    const isDevMock =
-      (typeof txMetadata.dev_mock === "boolean" && txMetadata.dev_mock) ||
-      (typeof tx.sessionId === "string" && tx.sessionId.startsWith("dev_eps_"));
-
-    if (
-      process.env.NODE_ENV === "development" &&
-      (apiBase.includes("sandbox") || isDevMock)
-    ) {
-      console.log("[EPS_VERIFY] Dev mock bypass — marking as paid:", tx.sessionId);
-      const result = await finalizePayment({
-        sessionId: tx.sessionId,
-        status: "complete",
-        paymentStatus: "paid",
-        gateway: "eps",
-      });
-      return NextResponse.json({
-        payment_status: "paid",
-        plan: result.plan ?? planName,
-      });
-    }
-
     // ── Remote verify ─────────────────────────────────────────────────────────
-    if (!isEpsConfigured()) {
+    if (!isEpsConfigured("production")) {
       return NextResponse.json({
         payment_status: tx.paymentStatus ?? "pending",
         plan: planName,
@@ -100,22 +78,37 @@ export async function POST(req: Request) {
     }
 
     try {
-      // EPS verify-এ val_id পাঠাতে হয় (tran_id নয়)
-      // val_id আসে IPN-এ; না থাকলে tran_id দিয়ে চেষ্টা করা হয়
-      const valId =
-        typeof txMetadata.eps_val_id === "string"
-          ? txMetadata.eps_val_id
-          : tx.sessionId;
-
-      const { status: remoteStatus, raw } = await verifyEpsTransaction(valId);
+      const { status: remoteStatus, raw } = await verifyEpsTransaction(
+        tx.sessionId,
+        "production"
+      );
       const remoteMeta = buildEpsMetadata(raw);
 
       if (remoteStatus === "complete") {
+        if (!isEpsAmountMatch(raw.TotalAmount, tx.amount)) {
+          await db.paymentTransaction.update({
+            where: { id: tx.id },
+            data: {
+              status: "failed",
+              paymentStatus: "failed",
+              failureReason: "EPS verified an amount that does not match the order.",
+              failureCode: "EPS_AMOUNT_MISMATCH",
+              metadata: { ...txMetadata, ...remoteMeta },
+            },
+          });
+          return NextResponse.json({
+            payment_status: "failed",
+            plan: planName,
+          });
+        }
+
         const result = await finalizePayment({
           sessionId: tx.sessionId,
           status: "complete",
           paymentStatus: "paid",
           gateway: "eps",
+          amount: tx.amount,
+          currency: tx.currency,
           metadata: remoteMeta,
         });
         return NextResponse.json({

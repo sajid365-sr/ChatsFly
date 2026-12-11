@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { getOpenRouterModelPayload } from "@/lib/ai/openrouter-service";
+import { canUseInternalModels } from "@/lib/core/internal-access";
 
 // ⚠️ এখানে route-level `revalidate` **দেওয়া যাবে না**।
 //
@@ -17,7 +18,13 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const payload = await getOpenRouterModelPayload();
+    // Staff-only rows are appended only for internal accounts; merchants see the
+    // same catalogue they always have. A failed role lookup degrades to the
+    // merchant view (fail-closed).
+    const internalAccess = await canUseInternalModels().catch(() => false);
+    const payload = await getOpenRouterModelPayload({
+      includeInternalOnly: internalAccess,
+    });
     // `no-store` — ব্রাউজারও যেন পুরনো credit ধরে না বসে (কারণ উপরের মতোই)।
     return NextResponse.json(payload, {
       headers: { "Cache-Control": "no-store, max-age=0, must-revalidate" },

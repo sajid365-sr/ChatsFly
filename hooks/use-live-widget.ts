@@ -23,8 +23,8 @@ import { persist } from "zustand/middleware";
 
 const STORAGE_KEY = "chatsfly_live_widget";
 
-/** Agent-section route: `/dashboard/aiagents/<id>/…` (bare `/chatbots` excluded). */
-const CHATBOT_PATH = /^\/dashboard\/chatbots\/([^/]+)/;
+/** Agent-section routes, with support for the legacy `/chatbots` path. */
+const CHATBOT_PATH = /^\/dashboard\/(?:aiagents|chatbots)\/([^/]+)/;
 
 interface LiveWidgetState {
   /** chatbotId → "should this agent's widget float on the other pages too?" */
@@ -106,7 +106,7 @@ export function useActiveChatbotId(): string | null {
 }
 
 /** The agent id out of a pathname — `null` when it does not match. */
-function chatbotIdFromPath(pathname: string | null): string | null {
+export function chatbotIdFromPath(pathname: string | null): string | null {
   return pathname?.match(CHATBOT_PATH)?.[1] ?? null;
 }
 

@@ -15,10 +15,19 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL(".", import.meta.url)),
+      // `server-only` throws through its client entry when Vitest's vmThreads
+      // pool resolves it. Every test here is server-side domain logic.
+      "server-only": fileURLToPath(
+        new URL("./vitest.server-only-stub.ts", import.meta.url)
+      ),
     },
   },
   test: {
     environment: "node",
-    include: ["lib/**/*.test.ts", "app/**/*.test.ts"],
+    // Windows + Node 24: the default `forks` pool fails to initialise the
+    // runner ("Cannot read properties of undefined (reading 'config')").
+    // vmThreads is the working pool there; Linux CI keeps the default.
+    pool: process.platform === "win32" ? "vmThreads" : "forks",
+    include: ["lib/**/*.test.ts", "app/**/*.test.ts", "hooks/**/*.test.ts"],
   },
 });

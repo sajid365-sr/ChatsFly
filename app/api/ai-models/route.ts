@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
+import { canUseInternalModels } from "@/lib/core/internal-access";
 import { getDynamicTierMap } from "@/lib/ai/chat-models";
 import { getCreditRules } from "@/lib/ai/credit-resolver";
 import {
   DEFAULT_MODELS_CATALOG,
   DEFAULT_QUICK_SETUP,
-  isActiveModel,
+  isModelVisibleTo,
 } from "@/lib/domain/model-catalog";
 
 // ⚠️ এই রুট billing-সংক্রান্ত মান দেয় — `tiers[].effectiveCredits` আর
@@ -33,6 +34,7 @@ interface StoredModelRow {
   completionPrice?: number;
   isMerchantActive?: boolean;
   isDeprecated?: boolean;
+  isInternalOnly?: boolean;
 }
 
 export async function GET() {
@@ -61,23 +63,30 @@ export async function GET() {
       ...((value.quickSetup as Record<string, string>) || {}),
     };
 
-    // Strict Filter: Only models satisfying (isMerchantActive === true && isDeprecated !== true)
+    // Strict Filter: Only models satisfying (isMerchantActive === true &&
+    // isDeprecated !== true).
     //
-    // ⚠️ এখানেই merchant-এর দেখা মডেল-তালিকার পুরো সীমা: admin যে মডেলগুলো
-    //    "Merchant Active" রেখেছেন, শুধু সেগুলোই। এর বাইরে plan-প্রতি আলাদা
-    //    কোনো ছাঁকনি নেই — সীমানাটা মডেলের নয়, **মোডের**
-    //    (`canUseProMode`, `lib/domain/plan-config.ts`)।
-    const finalModels = rawModels.filter(isActiveModel).map((m) => ({
-      id: m.id,
-      name: m.name || m.id,
-      provider: m.provider || "OpenAI",
-      tier: m.tier || "Standard",
-      credits: m.credits || 1,
-      contextWindow: m.contextWindow || 128000,
-      maxTokens: m.maxTokens || 4096,
-      promptPrice: m.promptPrice || 0,
-      completionPrice: m.completionPrice || 0,
-    }));
+    // ⚠️ `isInternalOnly` rows are removed for merchants but kept for internal
+    //    accounts (admin / internal role). This is the merchant-visible boundary;
+    //    plan access is still decided by `canUseProMode` alone.
+    //
+    //    Fail-closed: a role lookup or flag read that errors is treated as
+    //    "ordinary merchant", so a staff-only model never leaks by accident.
+    const internal = await canUseInternalModels().catch(() => false);
+
+    const finalModels = rawModels
+      .filter((model) => isModelVisibleTo(model, { internal }))
+      .map((m) => ({
+        id: m.id,
+        name: m.name || m.id,
+        provider: m.provider || "OpenAI",
+        tier: m.tier || "Standard",
+        credits: m.credits || 1,
+        contextWindow: m.contextWindow || 128000,
+        maxTokens: m.maxTokens || 4096,
+        promptPrice: m.promptPrice || 0,
+        completionPrice: m.completionPrice || 0,
+      }));
 
     // ── Fast / Smart / Genius ─────────────────────────────────────────────────
     // কার্ডে যা দেখানো হয় আর বিলে যা কাটা হয় — দুটোই এখন একই ফাংশন থেকে আসে,

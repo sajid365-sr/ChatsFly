@@ -233,6 +233,20 @@
     "empty": "No records found.",
     "loadError": "Could not load billing data.",
     "refresh": "Refresh",
+    "epsTest": {
+      "trigger": "Test EPS Sandbox",
+      "starting": "Opening Sandbox…",
+      "description": "Starts a 1 BDT sandbox-only checkout; no customer plan or payment record is changed.",
+      "results": {
+        "complete": "EPS sandbox payment verified successfully.",
+        "failed": "EPS sandbox test payment failed.",
+        "cancelled": "EPS sandbox test was cancelled.",
+        "pending": "EPS sandbox transaction is still pending.",
+        "notConfigured": "EPS sandbox credentials are not configured.",
+        "amountMismatch": "EPS sandbox returned a different amount.",
+        "error": "Could not verify the EPS sandbox test."
+      }
+    },
     "stats": {
       "totalRevenue": "Total Revenue",
       "mrr": "Monthly Revenue (MRR)",
@@ -660,6 +674,7 @@
       "perMillion": "per 1M tokens",
       "empty": "No models match your search or multi-criteria filter selections.",
       "deprecatedBadge": "🔴 Deprecated",
+      "internalOnlyBadge": "Internal Only",
       "presetBadge": "{{tier}} Preset ({{credits}} Cr)",
       "customPro": "Custom Pro",
       "deprecatedTooltip": "This model is deprecated by OpenRouter and cannot be activated for merchants.",
@@ -722,6 +737,8 @@
       "completionLabel": "Completion (Output):",
       "merchantActiveLabel": "Merchant Active (Pro Merchants)",
       "merchantActiveHint": "Enable to allow Pro merchants to pick this model in bot settings",
+      "internalOnlyLabel": "Internal Only (Staff)",
+      "internalOnlyHint": "Hide this model from merchants. It still requires Merchant Active; only internal-role accounts (or admins) can select it.",
       "creditTitle": "Credit Cost",
       "creditPerReply": "Credit Cost per reply",
       "creditHint": "This is the number that is actually charged — one reply from a merchant costs exactly this many credits. It is the only billing control for this model.",
@@ -780,6 +797,28 @@
       "operational": "Operational",
       "degraded": "Degraded",
       "down": "Down"
+    }
+  },
+  "featureFlags": {
+    "title": "Feature Flags",
+    "description": "Ship code to production disabled, then turn it on for environments, roles, or specific accounts.",
+    "loading": "Loading feature flags…",
+    "loadError": "Could not load feature flags.",
+    "saveError": "Could not save the feature flag.",
+    "saved": "Feature flag saved.",
+    "environment": "Environments",
+    "allEnvironments": "No selection = all environments",
+    "roles": "Roles (comma separated)",
+    "rolesPlaceholder": "internal, admin",
+    "rollout": "Rollout %",
+    "save": "Save",
+    "on": "ON",
+    "off": "OFF",
+    "flags": {
+      "internal_ai_models": {
+        "label": "Internal AI Models",
+        "description": "Offer staff-only models in addition to the merchant catalogue."
+      }
     }
   },
   "pricing": {

@@ -1,4 +1,3 @@
-import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { getAndSyncUser } from "@/lib/core/auth";
 import { db } from "@/lib/core/db";
@@ -17,7 +16,11 @@ import {
   type PricingCatalogue,
 } from "@/lib/domain/pricing-catalogue";
 import { countCouponRedemptions, getPricingCatalogue } from "@/lib/services/pricing-catalogue";
-import { initiateEpsCheckout, isEpsConfigured } from "@/lib/services/eps";
+import {
+  createEpsTransactionId,
+  initiateEpsCheckout,
+  isEpsConfigured,
+} from "@/lib/services/eps";
 
 /**
  * EPS (Easy Payment System) Checkout — BD Region
@@ -46,75 +49,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    if (!isEpsConfigured()) {
-      // ── Dev / Sandbox bypass ─────────────────────────────────────────────
-      // EPS credentials এখনো .env-এ সেট করা হয়নি।
-      // Development mode-এ একটি mock checkout redirect তৈরি করা হয় যাতে
-      // merchant UI flow test করতে পারেন।
-      if (process.env.NODE_ENV === "development") {
-        const body = await req.json();
-        const { package_id, origin_url } = body;
-        const cycle = normalizeCycle(body.cycle);
-        const paymentPackage = getPaymentPackage(package_id);
-
-        if (!paymentPackage || paymentPackage.currency !== "bdt") {
-          return NextResponse.json({ error: "Invalid BDT package" }, { status: 400 });
-        }
-
-        const origin = String(origin_url || "").replace(/\/$/, "");
-        if (!origin) {
-          return NextResponse.json({ error: "origin_url is required" }, { status: 400 });
-        }
-
-        // Dev mock transaction ID
-        const mockTranId = `dev_eps_${Date.now()}`;
-
-        // DB-তে pending transaction তৈরি করা হয় (mock)
-        await db.paymentTransaction.create({
-          data: {
-            sessionId: mockTranId,
-            userId: user.userId,
-            packageId: package_id,
-            amount: paymentPackage.amount,
-            currency: "bdt",
-            gateway: "eps",
-            paymentStatus: "initiated",
-            status: "pending",
-            metadata: {
-              plan: paymentPackage.plan,
-              cycle,
-              dev_mock: true,
-            },
-          },
-        });
-
-        console.warn(
-          "[EPS_CHARGE] ⚠️  DEV MOCK MODE — EPS credentials not configured.\n" +
-          "  Set EPS_STORE_ID and EPS_STORE_PASSWORD in .env to use real gateway.\n" +
-          "  Redirecting to mock success page for UI testing."
-        );
-
-        // Mock success URL — পেমেন্ট পেজে simulate করা হয়
-        const mockUrl = `${origin}/dashboard/payment/success?gateway=eps&tran_id=${encodeURIComponent(mockTranId)}&dev_mock=1`;
-
-        return NextResponse.json({
-          url: mockUrl,
-          tran_id: mockTranId,
-          amount: paymentPackage.amount,
-          discount: 0,
-          _dev_mock: true,
-        });
-      }
-
-      // Production-এ credentials না থাকলে স্পষ্ট error
+    if (!isEpsConfigured("production")) {
       return NextResponse.json(
-        { error: "Payment gateway is not configured. Please contact support." },
+        { error: "EPS production credentials are not configured." },
         { status: 503 }
       );
     }
 
     const body = await req.json();
-    const { package_id, origin_url, coupon_code } = body;
+    const { package_id, coupon_code } = body;
 
     // cycle — অজানা/typo মান মাসিক থাকে
     const cycle = normalizeCycle(body.cycle);
@@ -193,36 +136,9 @@ export async function POST(req: Request) {
       );
     }
 
-    const origin = String(origin_url || "").replace(/\/$/, "");
-    if (!origin) {
-      return NextResponse.json({ error: "origin_url is required" }, { status: 400 });
-    }
+    const origin = new URL(req.url).origin;
 
-    // Unique transaction ID — EPS-এ পাঠানো হয় এবং IPN-এ echo হয়ে ফেরে
-    const tranId = `eps_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
-
-    // EPS checkout init
-    const eps = await initiateEpsCheckout({
-      tranId,
-      amount: priced.finalAmount,
-      currency: "BDT",
-      customerName: user.name || "User",
-      customerEmail: user.email,
-      successUrl: `${origin}/dashboard/payment/success?gateway=eps&tran_id=${encodeURIComponent(tranId)}`,
-      failUrl: `${origin}/api/payments/eps/cancel?tran_id=${encodeURIComponent(tranId)}&reason=fail`,
-      cancelUrl: `${origin}/api/payments/eps/cancel?tran_id=${encodeURIComponent(tranId)}&reason=cancel`,
-      ipnUrl: `${origin}/api/payments/eps/ipn`,
-      productName: paymentPackage.label,
-      metadata: {
-        user_id: user.userId,
-        package_id,
-        plan: paymentPackage.plan,
-        cycle,
-        ...(coupon ? { coupon: coupon.code } : {}),
-      },
-    });
-
-    // DB-তে transaction তৈরি (gateway-পরবর্তী)
+    const tranId = createEpsTransactionId();
     await db.paymentTransaction.create({
       data: {
         sessionId: tranId,
@@ -238,13 +154,38 @@ export async function POST(req: Request) {
           cycle,
           listAmount: priced.listAmount,
           discountAmount: priced.discountAmount,
-          ...(eps.sessionKey ? { eps_session_key: eps.sessionKey } : {}),
           ...(coupon
             ? { couponCode: coupon.code, discountPercent: coupon.percentOff ?? null }
             : {}),
         },
       },
     });
+
+    let eps: Awaited<ReturnType<typeof initiateEpsCheckout>>;
+    try {
+      eps = await initiateEpsCheckout({
+        tranId,
+        amount: priced.finalAmount,
+        customerName: user.name || "User",
+        customerEmail: user.email,
+        customerPhone: "N/A",
+        successUrl: `${origin}/dashboard/payment/success?gateway=eps&tran_id=${encodeURIComponent(tranId)}`,
+        failUrl: `${origin}/api/payments/eps/cancel?tran_id=${encodeURIComponent(tranId)}&reason=fail`,
+        cancelUrl: `${origin}/api/payments/eps/cancel?tran_id=${encodeURIComponent(tranId)}&reason=cancel`,
+        productName: paymentPackage.label,
+      });
+    } catch (error) {
+      await db.paymentTransaction.update({
+        where: { sessionId: tranId },
+        data: {
+          status: "failed",
+          paymentStatus: "failed",
+          failureReason:
+            error instanceof Error ? error.message : "EPS initialization failed",
+        },
+      });
+      throw error;
+    }
 
     console.log("[EPS_CHARGE] Transaction created:", tranId);
 
