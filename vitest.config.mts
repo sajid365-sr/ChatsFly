@@ -28,6 +28,6 @@ export default defineConfig({
     // runner ("Cannot read properties of undefined (reading 'config')").
     // vmThreads is the working pool there; Linux CI keeps the default.
     pool: process.platform === "win32" ? "vmThreads" : "forks",
-    include: ["lib/**/*.test.ts", "app/**/*.test.ts"],
+    include: ["lib/**/*.test.ts", "app/**/*.test.ts", "hooks/**/*.test.ts"],
   },
 });
