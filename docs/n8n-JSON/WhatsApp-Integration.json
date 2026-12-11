@@ -3,33 +3,18 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## WhatsApp Integration (lightweight handler)\nVerifies Meta webhook, resolves `phone_number_id → chatbotId`, handles **Status / Echo Updates** (delivery receipts, read receipts, status callbacks) by logging and bypassing AI, upserts **ChatSession**, calls **Core AI Brain**, sends via WhatsApp Cloud API.\n\n### Setup\n1. Open **Execute Core AI Brain** and select the imported *Core-AI-Brain* workflow.\n2. Verify Token: `chatsfly_n8n_whatsapp_secret_2026`.\n3. Integration.config must hold `phoneNumberId` + `accessToken`.\n4. **Is Status / Echo Update** guard filters delivery/read receipts and status-only callbacks. They are logged to DB without AI processing.\n\n### Media\nInbound images and voice notes carry a media ID, not a URL. `Build Brain Payload` exchanges it with `GET /{mediaId}?fields=url,mime_type` and forwards both the URL and the `Authorization` header to the Core Brain, which then transcribes or describes it like any other channel. If that lookup fails the message is downgraded to text so the customer still gets an answer.",
-        "height": 400,
-        "width": 500
-      },
-      "id": "wa-note",
-      "name": "Setup Notes",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [
-        -1360,
-        -80
-      ]
-    },
-    {
-      "parameters": {
         "multipleMethods": true,
         "path": "chatsfly-whatsapp",
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "wa-webhook",
+      "id": "499bd90f-f143-48d2-8ed1-6c5d1649abbe",
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
       "position": [
-        -1360,
-        460
+        0,
+        544
       ],
       "webhookId": "chatsfly-whatsapp"
     },
@@ -55,7 +40,7 @@
             {
               "id": "v-token",
               "leftValue": "={{ $json.query['hub.verify_token'] }}",
-              "rightValue": "chatsfly_n8n_whatsapp_secret_2026",
+              "rightValue": "c2897ce6bfa677076b35d98d2a6a9d9f3b4f92f97b17b122e8e803ac9156fc5a",
               "operator": {
                 "type": "string",
                 "operation": "equals"
@@ -66,13 +51,13 @@
         },
         "options": {}
       },
-      "id": "wa-verify",
+      "id": "9ea064e8-f71e-49f5-a992-3f228e4de825",
       "name": "If Webhook Verify",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        -1140,
-        320
+        224,
+        400
       ]
     },
     {
@@ -83,13 +68,13 @@
           "responseCode": 200
         }
       },
-      "id": "wa-challenge",
+      "id": "5e9507fa-78be-45ce-b469-3845b14a4151",
       "name": "Return hub.challenge",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        -920,
-        320
+        448,
+        400
       ]
     },
     {
@@ -100,26 +85,26 @@
           "responseCode": 200
         }
       },
-      "id": "wa-ack",
+      "id": "c4f3dfe3-169a-4c72-869c-3b9444badcd1",
       "name": "Respond 200 to Meta",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        -1140,
-        600
+        224,
+        688
       ]
     },
     {
       "parameters": {
         "jsCode": "// ─────────────────────────────────────────────────────────────────────────────\n// Normalize WhatsApp Payload\n// Parses the WhatsApp Cloud API webhook body and detects:\n//   - Status-only callbacks (delivery/read receipts) → isStatusUpdate = true\n//   - Real user messages → isStatusUpdate = false\n// The downstream 'Is Status / Echo Update' guard routes accordingly.\n// ─────────────────────────────────────────────────────────────────────────────\n\nconst body = $json.body || $json;\nconst entry = body && body.entry && body.entry[0];\nconst change = entry && entry.changes && entry.changes[0];\nconst value = change && change.value;\nif (!value) return [];\n\nconst phoneNumberId = value.metadata && value.metadata.phone_number_id;\nif (!phoneNumberId) return [];\n\n// ── Detect Status-only callbacks (read receipts, delivery, failed) ─────────\n// WhatsApp sends these WITHOUT a `messages` array — they only carry `statuses`.\nconst hasStatuses = value.statuses && value.statuses.length > 0;\nconst hasMessages = value.messages && value.messages.length > 0;\n\nif (hasStatuses && !hasMessages) {\n  // Pure status update (delivery/read receipt) — no user message to process\n  const status = value.statuses[0];\n  return [{\n    json: {\n      phoneNumberId,\n      from: status.recipient_id || '',\n      sessionId: 'wa_' + (status.recipient_id || ''),\n      isStatusUpdate: true,\n      statusType: status.status || 'unknown',\n      userMessage: '',\n      mediaType: 'text',\n      mediaUrl: '',\n      mediaId: '',\n      profileName: ''\n    }\n  }];\n}\n\nif (!hasMessages) return [];\n\n// ── Real inbound user message ─────────────────────────────────────────────────\nconst msg = value.messages[0];\nconst from = msg.from;\nif (!from) return [];\n\nconst profileName =\n  (value.contacts &&\n    value.contacts[0] &&\n    value.contacts[0].profile &&\n    value.contacts[0].profile.name) || '';\n\n// WhatsApp never sends a downloadable URL. It sends a media ID, which has to be\n// exchanged for a short-lived URL using the integration's access token. That\n// exchange needs a credential, so it happens in Build Brain Payload — not here.\nlet userMessage = '';\nlet mediaType = 'text';\nlet mediaUrl = '';\nlet mediaId = '';\n\nif (msg.type === 'text') {\n  userMessage = (msg.text && msg.text.body) || '';\n} else if (msg.type === 'image') {\n  // A caption is genuine customer text and is kept verbatim. With no caption,\n  // userMessage stays empty and the Core Brain composes the message around the\n  // image description instead of inventing one here.\n  mediaType = 'image';\n  mediaId = (msg.image && msg.image.id) || '';\n  userMessage = (msg.image && msg.image.caption) || '';\n} else if (msg.type === 'audio' || msg.type === 'voice') {\n  mediaType = 'audio';\n  mediaId = (msg.audio && msg.audio.id) || (msg.voice && msg.voice.id) || '';\n} else if (msg.type === 'button' || msg.type === 'interactive') {\n  const buttonText =\n    (msg.button && msg.button.text) ||\n    (msg.interactive && msg.interactive.button_reply && msg.interactive.button_reply.title) ||\n    (msg.interactive && msg.interactive.list_reply && msg.interactive.list_reply.title) ||\n    '';\n  // Product card taps arrive as a button or list id of ORDER:<productId>.\n  // The marker tells the AI which product; the title stays readable in the inbox.\n  const replyId =\n    (msg.button && msg.button.payload) ||\n    (msg.interactive && msg.interactive.button_reply && msg.interactive.button_reply.id) ||\n    (msg.interactive && msg.interactive.list_reply && msg.interactive.list_reply.id) ||\n    '';\n  userMessage = typeof replyId === 'string' && replyId.indexOf('ORDER:') === 0\n    ? '[ORDER_CARD:' + replyId.slice(6) + '] ' + buttonText\n    : buttonText;\n} else {\n  userMessage = '[Customer sent an unsupported message type on WhatsApp. Politely ask them to send text, a photo, or a voice note.]';\n}\n\n// A photo or voice note legitimately has no text, so emptiness only justifies\n// dropping the item when there is no media to process either.\nif (!userMessage && !mediaId) return [];\n\nreturn [{\n  json: {\n    phoneNumberId,\n    from,\n    sessionId: 'wa_' + from,\n    isStatusUpdate: false,\n    statusType: '',\n    userMessage,\n    mediaType,\n    mediaUrl,\n    mediaId,\n    // The typing indicator is attached to the customer's inbound message id.\n    messageId: msg.id || '',\n    replyToMessageId: (msg.context && msg.context.id) || '',\n    profileName\n  }\n}];"
       },
-      "id": "wa-normalize",
+      "id": "9167ee77-564d-47d2-bf31-2b1e21fc10c6",
       "name": "Normalize WhatsApp Payload",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -1060,
-        600
+        304,
+        688
       ]
     },
     {
@@ -128,18 +113,18 @@
         "query": "SELECT\n  i.\"integrationId\",\n  c.\"chatbotId\",\n  i.\"connected\",\n  i.\"status\",\n  i.config->>'phoneNumberId' AS \"phoneNumberId\",\n  i.config->>'wabaId' AS \"wabaId\"\nFROM \"chatbot\".\"Integration\" i\nJOIN \"chatbot\".\"Chatbot\" c ON i.\"chatbotId\" = c.\"chatbotId\"\nWHERE i.platform = 'whatsapp'\n  AND i.\"connected\" = true\n  AND i.config->>'phoneNumberId' = '{{ $('Normalize WhatsApp Payload').item.json.phoneNumberId }}'\nLIMIT 1;",
         "options": {}
       },
-      "id": "wa-fetch",
+      "id": "848439c7-7d19-4f47-a3a5-f252343aef68",
       "name": "Fetch Integration",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
       "position": [
-        -840,
-        600
+        528,
+        688
       ],
       "credentials": {
         "postgres": {
-          "id": "3Aiu7UNMUMPB6aNu",
-          "name": "Postgres account"
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
         }
       }
     },
@@ -178,13 +163,13 @@
         },
         "options": {}
       },
-      "id": "wa-guard",
+      "id": "f958f32e-75e6-447c-baa8-7f82bba72f5c",
       "name": "Guard Active",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        -400,
-        600
+        960,
+        688
       ]
     },
     {
@@ -212,13 +197,13 @@
         },
         "options": {}
       },
-      "id": "wa-status-guard",
+      "id": "dd1dd95e-4f4e-46b4-88f9-8b9e362c5bb7",
       "name": "Is Status / Echo Update",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        -180,
-        600
+        1184,
+        688
       ]
     },
     {
@@ -227,18 +212,18 @@
         "query": "-- Log WhatsApp status update (delivery/read receipt) without AI processing\nINSERT INTO \"chatbot\".\"ChatMessage\" (\"id\", \"chatbotId\", \"sessionId\", \"userId\", \"role\", \"sentByHuman\", \"content\", \"mediaUrl\", \"mediaType\", \"timestamp\")\nSELECT\n  'cm_' || md5(random()::text || clock_timestamp()::text),\n  '{{ $('Fetch Integration Secrets').item.json.chatbotId }}',\n  '{{ $('Normalize WhatsApp Payload').item.json.sessionId }}',\n  (SELECT \"userId\" FROM \"chatbot\".\"Chatbot\" WHERE \"chatbotId\" = '{{ $('Fetch Integration Secrets').item.json.chatbotId }}' LIMIT 1),\n  'system',\n  false,\n  '[Status Update: {{ $('Normalize WhatsApp Payload').item.json.statusType }}]',\n  NULL,\n  NULL,\n  NOW()\nWHERE EXISTS (\n  SELECT 1 FROM \"chatbot\".\"ChatSession\"\n  WHERE \"chatbotId\" = '{{ $('Fetch Integration Secrets').item.json.chatbotId }}'\n    AND \"sessionId\" = '{{ $('Normalize WhatsApp Payload').item.json.sessionId }}'\n);",
         "options": {}
       },
-      "id": "wa-log-status",
+      "id": "4001108d-8320-4aab-a420-649bc63fb7fb",
       "name": "Log Status Update",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
       "position": [
-        40,
-        776
+        1408,
+        864
       ],
       "credentials": {
         "postgres": {
-          "id": "3Aiu7UNMUMPB6aNu",
-          "name": "Postgres account"
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
         }
       },
       "continueOnFail": true
@@ -247,13 +232,13 @@
       "parameters": {
         "jsCode": "// ─────────────────────────────────────────────────────────────────────────────\n// Build Brain Payload (WhatsApp)\n// Assembles the normalized context object for Core AI Brain.\n//\n// WhatsApp media arrives as an ID, never as a URL. The ID is exchanged here for\n// the real one, because this node is the only one holding the access token:\n//\n//   GET /v20.0/{mediaId}?fields=url,mime_type  →  { url, mime_type }\n//\n// That URL expires within minutes and rejects unauthenticated requests, so the\n// same token is forwarded as `mediaAuthHeader` for the Core Brain's download.\n// ─────────────────────────────────────────────────────────────────────────────\n\nconst waPayload   = $('Normalize WhatsApp Payload').item.json;\nconst integration = $('Fetch Integration Secrets').item.json;\n\nconst chatbotId           = integration.chatbotId;\nconst accessToken         = (integration.accessToken || '').trim();\nconst sessionId           = waPayload.sessionId;\nconst from                = waPayload.from || '';\nconst profileName         = waPayload.profileName || 'WhatsApp User';\nconst originalMediaType   = waPayload.mediaType;\n\nlet userMessage     = waPayload.userMessage || '';\nlet mediaType       = waPayload.mediaType || 'text';\nlet mediaUrl        = waPayload.mediaUrl || '';\nlet mediaAuthHeader = '';\n\n// ── Resolve the media ID into a usable, short-lived URL ──────────────────────\nif (waPayload.mediaId && accessToken) {\n  try {\n    const media = await this.helpers.httpRequest({\n      method: 'GET',\n      url: 'https://graph.facebook.com/v20.0/' + waPayload.mediaId + '?fields=url,mime_type',\n      headers: { Authorization: 'Bearer ' + accessToken },\n      json: true\n    });\n\n    if (!media || !media.url) throw new Error('Meta returned no media URL');\n\n    mediaUrl = media.url;\n    mediaAuthHeader = 'Bearer ' + accessToken;\n  } catch (err) {\n    // A failed media lookup must never silence the customer. Downgrade to text\n    // so the agent still answers instead of this execution dying here.\n    console.error('[Build Brain Payload] WhatsApp media lookup failed:', err.message || err);\n    mediaType = 'text';\n    mediaUrl = '';\n    userMessage =\n      (userMessage ? userMessage + '\\n' : '') +\n      (originalMediaType === 'image'\n        ? '[Customer sent a photo on WhatsApp that could not be loaded. Politely ask them to describe the product or send it again.]'\n        : '[Customer sent a voice message on WhatsApp that could not be loaded. Politely ask them to type their question.]');\n  }\n} else if (waPayload.mediaId) {\n  // Media arrived but the integration has no token to fetch it with.\n  mediaType = 'text';\n  mediaUrl = '';\n  userMessage =\n    (userMessage ? userMessage + '\\n' : '') +\n    '[Customer sent media on WhatsApp that could not be loaded. Politely ask them to describe it in text.]';\n}\n\n// Upsert payload passed to the Upsert Chat Session PostgreSQL node\nconst upsertPayload = {\n  chatbotId,\n  sessionId,\n  guestName: profileName,\n  profilePhoto: ''\n};\n\nreturn [{\n  json: {\n    chatbotId,\n    sessionId,\n    customerName: profileName,\n    profilePhoto: null,\n    userMessage,\n    messageId: waPayload.messageId || '',\n    replyToMessageId: waPayload.replyToMessageId || '',\n    mediaType,\n    mediaUrl,\n    mediaAuthHeader,\n    // Forwarded so Typing On can attach the indicator to the inbound message.\n    messageId: waPayload.messageId || '',\n    platform: 'whatsapp',\n    _upsert: upsertPayload\n  }\n}];"
       },
-      "id": "wa-payload",
+      "id": "6e86ed69-804a-4c89-a409-f5dcef4bb5a1",
       "name": "Build Brain Payload",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        40,
-        584
+        1408,
+        672
       ]
     },
     {
@@ -262,18 +247,18 @@
         "query": "INSERT INTO \"chatbot\".\"ChatSession\" (\"id\", \"chatbotId\", \"sessionId\", \"platform\", \"guestName\", \"profilePhoto\", \"createdAt\", \"updatedAt\")\nVALUES (\n  'cs_' || md5(random()::text || clock_timestamp()::text),\n  '{{ $json._upsert.chatbotId }}',\n  '{{ $json._upsert.sessionId }}',\n  'whatsapp',\n  '{{ $json._upsert.guestName }}',\n  NULLIF('{{ $json._upsert.profilePhoto }}', ''),\n  NOW(),\n  NOW()\n)\nON CONFLICT (\"chatbotId\", \"sessionId\")\nDO UPDATE SET\n  \"guestName\"    = EXCLUDED.\"guestName\",\n  \"profilePhoto\" = COALESCE(EXCLUDED.\"profilePhoto\", \"chatbot\".\"ChatSession\".\"profilePhoto\"),\n  \"updatedAt\"    = NOW();",
         "options": {}
       },
-      "id": "wa-upsert-session",
+      "id": "95cab76d-16cc-4df5-8ff7-d171a71e3073",
       "name": "Upsert Chat Session",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
       "position": [
-        260,
-        584
+        1616,
+        672
       ],
       "credentials": {
         "postgres": {
-          "id": "3Aiu7UNMUMPB6aNu",
-          "name": "Postgres account"
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
         }
       },
       "continueOnFail": true
@@ -302,30 +287,28 @@
           "timeout": 3000
         }
       },
-      "id": "wa-mark-read",
+      "id": "84129d63-63d8-47d3-a118-8f04737ad7df",
       "name": "Mark Read",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        -80,
-        784
+        1280,
+        864
       ],
       "onError": "continueRegularOutput",
       "notes": "Marks the message as read (blue tick) before the typing indicator. WhatsApp has no separate 'opened the chat' event, so this call plus the short wait reproduce the same seen-then-typing order a person produces."
     },
     {
       "parameters": {
-        "resume": "timeInterval",
-        "amount": 2,
-        "unit": "seconds"
+        "amount": 2
       },
-      "id": "wa-seen-typing-gap",
+      "id": "63106d64-3d7a-42ae-88fa-3ef3835b2cdb",
       "name": "Wait 2s",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        40,
-        984
+        1408,
+        1072
       ],
       "webhookId": "wa-seen-typing-gap",
       "onError": "continueRegularOutput",
@@ -355,13 +338,13 @@
           "timeout": 3000
         }
       },
-      "id": "wa-typing-on",
+      "id": "ee736e90-061a-479d-9743-5acc8898bb5a",
       "name": "Typing On",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        40,
-        784
+        1408,
+        864
       ],
       "onError": "continueRegularOutput",
       "notes": "Official WhatsApp typing indicator, tied to the customer's message id. It also marks that message as read and lasts about 25 seconds, which covers a normal AI turn. A failure here must never block the reply."
@@ -370,9 +353,9 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "rXK4xU4dY9NETqjB",
+          "value": "h2i3yuXfNKoPKInm",
           "mode": "list",
-          "cachedResultUrl": "/workflow/rXK4xU4dY9NETqjB",
+          "cachedResultUrl": "/workflow/h2i3yuXfNKoPKInm",
           "cachedResultName": "Core-AI-Brain"
         },
         "workflowInputs": {
@@ -499,13 +482,13 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "wa-exec",
+      "id": "85635a23-1a3a-4ca1-b7c4-60779b77f0f3",
       "name": "Execute Core AI Brain",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        480,
-        584
+        1840,
+        672
       ]
     },
     {
@@ -532,13 +515,13 @@
         },
         "options": {}
       },
-      "id": "wa-route",
+      "id": "09f305a7-859a-4029-a622-b2522659ce9e",
       "name": "Route Reply Type",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        700,
-        584
+        2064,
+        672
       ]
     },
     {
@@ -563,13 +546,13 @@
         "jsonBody": "={ \"messaging_product\": \"whatsapp\", \"recipient_type\": \"individual\", \"to\": {{ JSON.stringify($('Normalize WhatsApp Payload').item.json.from) }}, \"type\": \"text\", \"text\": { \"preview_url\": true, \"body\": {{ JSON.stringify($('Execute Core AI Brain').item.json.replyText) }} } }",
         "options": {}
       },
-      "id": "wa-send-text",
+      "id": "ceab1473-ee91-4c7c-9c8e-76827d77f5a2",
       "name": "Send WhatsApp Cloud API Text",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        920,
-        488
+        2288,
+        576
       ],
       "continueOnFail": true
     },
@@ -578,13 +561,13 @@
         "fieldToSplitOut": "galleryImages",
         "options": {}
       },
-      "id": "wa-split",
+      "id": "1e2a305c-1ab6-4f62-a78c-ad67677a1e50",
       "name": "Split Gallery",
       "type": "n8n-nodes-base.splitOut",
       "typeVersion": 1,
       "position": [
-        920,
-        680
+        2288,
+        768
       ]
     },
     {
@@ -609,13 +592,13 @@
         "jsonBody": "={ \"messaging_product\": \"whatsapp\", \"recipient_type\": \"individual\", \"to\": {{ JSON.stringify($('Normalize WhatsApp Payload').item.json.from) }}, \"type\": \"image\", \"image\": { \"link\": {{ JSON.stringify($json.galleryImages) }} } }",
         "options": {}
       },
-      "id": "wa-send-image",
+      "id": "42a1c60e-ee8b-413d-bd46-ea3c5049c9a6",
       "name": "Send WhatsApp Media Message",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1140,
-        680
+        2496,
+        768
       ],
       "continueOnFail": true
     },
@@ -643,26 +626,26 @@
         },
         "options": {}
       },
-      "id": "wa-has-cards",
+      "id": "6f9248b3-4425-406f-a6fa-8c85bf51ece6",
       "name": "Has Product Cards?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        480,
-        800
+        1840,
+        880
       ]
     },
     {
       "parameters": {
         "jsCode": "// WhatsApp has no carousel in session messages, so the same information goes\n// out as one interactive list (name + price + Order button) followed by one\n// image message per product. The Cloud API caps rows at 10, row title at 24\n// and row description at 72 characters.\nconst cards = $('Execute Core AI Brain').item.json.productCards || [];\nconst to = $('Normalize WhatsApp Payload').item.json.from || '';\n\nconst formatPrice = (card) => {\n  const currency = String(card.currency || 'BDT');\n  const amount = Number(card.price);\n  return Number.isFinite(amount)\n    ? (currency === 'BDT' ? '৳' : currency + ' ') + amount.toLocaleString('en-US')\n    : String(card.price || '');\n};\n\nconst rows = cards.slice(0, 10).map((card) => ({\n  id: 'ORDER:' + card.productId,\n  title: String(card.name || '').slice(0, 24),\n  description: formatPrice(card).slice(0, 72)\n}));\n\nconst messages = [];\n\nif (rows.length > 0) {\n  messages.push({\n    messaging_product: 'whatsapp',\n    recipient_type: 'individual',\n    to,\n    type: 'interactive',\n    interactive: {\n      type: 'list',\n      body: { text: 'Tap the button to see our products and order.' },\n      action: {\n        button: '🛒 Order',\n        sections: [{ title: 'Products', rows }]\n      }\n    }\n  });\n}\n\nfor (const card of cards.slice(0, 10)) {\n  const imageUrl = String(card.imageUrl || '');\n  if (!/^https:\\/\\//i.test(imageUrl)) continue;\n  messages.push({\n    messaging_product: 'whatsapp',\n    recipient_type: 'individual',\n    to,\n    type: 'image',\n    image: {\n      link: imageUrl,\n      caption: ('*' + String(card.name || '') + '*\\n' + formatPrice(card)).slice(0, 1024)\n    }\n  });\n}\n\nreturn messages.map((message) => ({ json: { body: message } }));"
       },
-      "id": "wa-build-cards",
+      "id": "8273e343-618f-4f3f-82ce-71c103d717ec",
       "name": "Build WhatsApp Cards",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        700,
-        800
+        2064,
+        880
       ],
       "notes": "Returns one item per message: the list first, then one image per product. The HTTP node below therefore sends them in this exact order."
     },
@@ -688,13 +671,13 @@
         "jsonBody": "={{ JSON.stringify($json.body) }}",
         "options": {}
       },
-      "id": "wa-send-cards",
+      "id": "3e952465-57fa-49a8-87d5-58f9ec58fa92",
       "name": "Send WhatsApp Product Cards",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        920,
-        800
+        2288,
+        880
       ],
       "continueOnFail": true
     },
@@ -708,22 +691,28 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ integrationId: $json.integrationId }) }}",
         "options": {
-          "timeout": 10000,
           "response": {
             "response": {
               "responseFormat": "json"
             }
-          }
+          },
+          "timeout": 10000
         }
       },
-      "id": "709eee44-5baa-40a9-a69b-082d1050260b",
+      "id": "9d67f53c-868f-4694-b35e-4fe42ca469a0",
       "name": "Fetch Integration Secrets",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        -620,
-        600
-      ]
+        736,
+        688
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "EeIIfDudFwWMm6cV",
+          "name": "ChatsFly Automation Gate"
+        }
+      }
     },
     {
       "parameters": {
@@ -731,18 +720,18 @@
         "query": "UPDATE \"chatbot\".\"ChatMessage\" SET \"platformMessageId\" = NULLIF('{{ $('Send WhatsApp Cloud API Text').item.json.message_id || $('Send WhatsApp Cloud API Text').item.json.messages?.[0]?.id || '' }}', '') WHERE \"id\" = (SELECT \"id\" FROM \"chatbot\".\"ChatMessage\" WHERE \"chatbotId\" = '{{ $('Fetch Integration Secrets').item.json.chatbotId }}' AND \"sessionId\" = '{{ $('Normalize WhatsApp Payload').item.json.sessionId }}' AND \"role\" = 'assistant' AND \"sentByHuman\" = false AND \"platformMessageId\" IS NULL ORDER BY \"timestamp\" DESC LIMIT 1) AND NULLIF('{{ $('Send WhatsApp Cloud API Text').item.json.message_id || $('Send WhatsApp Cloud API Text').item.json.messages?.[0]?.id || '' }}', '') IS NOT NULL;",
         "options": {}
       },
-      "id": "46664a54-dd8d-454a-b3e1-1f0a8585dec9",
+      "id": "005d5fac-1076-48af-a69f-030e1021bab7",
       "name": "Store AI Platform Message ID",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
       "position": [
-        5000,
-        1100
+        2704,
+        576
       ],
       "credentials": {
         "postgres": {
-          "id": "3Aiu7UNMUMPB6aNu",
-          "name": "Postgres account"
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
         }
       },
       "continueOnFail": true
@@ -991,13 +980,14 @@
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
-    "availableInMCP": false
+    "availableInMCP": true
   },
-  "versionId": "wa-v2-status-guard-upsert-2026",
+  "versionId": "14088817-af0b-4a7b-a89b-7798d7b4d35b",
   "meta": {
-    "instanceId": "087b209646b6dd079cf9977ee44d15bba80c68ee014d83be255b66d73cfc7dfb",
-    "templateCredsSetupCompleted": true
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a3dad0386a06cfe96bd97e23eccfa4fa3a908a0e24c84937245798268e35bbe5"
   },
   "nodeGroups": [],
+  "id": "sTmmOYg3KDhW2oZX",
   "tags": []
 }

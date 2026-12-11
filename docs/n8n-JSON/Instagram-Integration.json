@@ -3,33 +3,18 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Instagram Integration (lightweight handler)\nVerifies Meta webhook, resolves `instagramAccountId → chatbotId`, handles **Message Echoes** (`is_echo: true`) without AI reply, upserts **ChatSession**, calls **Core AI Brain**, then sends reply via IG Graph API.\n\n### Setup\n1. Open **Execute Core AI Brain** and select the imported *Core-AI-Brain* workflow.\n2. Verify Token: `chatsfly_n8n_instagram_secret_2026`.\n3. Integration.config holds `instagramAccountId`, `connectionSource`, and either\n   `instagramAccessToken` (instagram_login) or `pageId` + `pageAccessToken` (facebook_login).\n4. **Is Message Echo** guard filters out messages sent by merchant from Meta Business Suite and logs them directly to DB without triggering AI.",
-        "height": 360,
-        "width": 500
-      },
-      "id": "ig-note",
-      "name": "Setup Notes",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [
-        -1360,
-        -80
-      ]
-    },
-    {
-      "parameters": {
         "multipleMethods": true,
         "path": "chatsfly-instagram",
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "ig-webhook",
+      "id": "0a2cc823-4d48-430a-b133-7bbf8a61ca80",
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
       "position": [
-        -1360,
-        460
+        0,
+        544
       ],
       "webhookId": "chatsfly-instagram"
     },
@@ -55,7 +40,7 @@
             {
               "id": "v-token",
               "leftValue": "={{ $json.query['hub.verify_token'] }}",
-              "rightValue": "chatsfly_n8n_instagram_secret_2026",
+              "rightValue": "95c63092659490fa6f6700bf43414ed44f278db6931366aded10bb80a3318cf9",
               "operator": {
                 "type": "string",
                 "operation": "equals"
@@ -66,13 +51,13 @@
         },
         "options": {}
       },
-      "id": "ig-verify",
+      "id": "cda0fb2b-d1ea-49ff-80f1-2e17862aca7e",
       "name": "If Webhook Verify",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        -1140,
-        320
+        224,
+        400
       ]
     },
     {
@@ -83,13 +68,13 @@
           "responseCode": 200
         }
       },
-      "id": "ig-challenge",
+      "id": "24f3d8ac-60f8-447a-b2c8-01de8c68e28a",
       "name": "Return hub.challenge",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        -920,
-        320
+        448,
+        400
       ]
     },
     {
@@ -100,26 +85,26 @@
           "responseCode": 200
         }
       },
-      "id": "ig-ack",
+      "id": "db320bab-b358-405d-9ff9-cafbea62cd11",
       "name": "Respond 200 to Meta",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        -1140,
-        600
+        224,
+        688
       ]
     },
     {
       "parameters": {
         "jsCode": "// ─────────────────────────────────────────────────────────────────────────────\n// Normalize Instagram Payload\n// Handles both direct messages (messaging[]) and comment changes (changes[]).\n// IMPORTANT: Echo detection is preserved here and propagated so that the\n// downstream 'Is Message Echo' guard node can route correctly, mirroring\n// the Facebook-Integration pattern.\n// ─────────────────────────────────────────────────────────────────────────────\n\nconst meta = $json.body || $json;\nconst entry = meta && meta.entry && meta.entry[0];\nif (!entry) return [];\n\nconst messaging = entry.messaging && entry.messaging[0];\nconst changeValue = entry.changes && entry.changes[0] && entry.changes[0].value;\n\n// ── Resolve Instagram Account ID ─────────────────────────────────────────────\nconst instagramAccountId =\n  entry.id ||\n  (messaging && messaging.recipient && messaging.recipient.id) ||\n  (changeValue && changeValue.recipient && changeValue.recipient.id) ||\n  '';\n\n// ── Direct Message (Messenger / IG DM) ───────────────────────────────────────\nif (messaging) {\n  // Card button tap. Instagram delivers it as a postback with the payload\n  // ORDER:<productId>; the AI gets a marker, the inbox keeps the title.\n  const postback = messaging.postback;\n  if (postback && typeof postback.payload === 'string' && postback.payload.indexOf('ORDER:') === 0) {\n    const psid = messaging.sender && messaging.sender.id;\n    if (!psid || !instagramAccountId) return [];\n    return [{\n      json: {\n        instagramAccountId,\n        senderId: psid,\n        sessionId: 'ig_' + psid,\n        isEcho: false,\n        userMessage: '[ORDER_CARD:' + postback.payload.slice(6) + '] ' + (postback.title || ''),\n        mediaType: 'text',\n        mediaUrl: ''\n      }\n    }];\n  }\n\n  // Any other button tap still reaches the AI instead of being silently dropped.\n  if (postback) {\n    const psid = messaging.sender && messaging.sender.id;\n    if (!psid || !instagramAccountId) return [];\n    return [{\n      json: {\n        instagramAccountId,\n        senderId: psid,\n        sessionId: 'ig_' + psid,\n        isEcho: false,\n        userMessage: postback.title || String(postback.payload || ''),\n        mediaType: 'text',\n        mediaUrl: ''\n      }\n    }];\n  }\n\n  const msg = messaging.message || {};\n  const replyToMessageId = (msg.reply_to && msg.reply_to.mid) || '';\n\n  // Detect echo: messages sent by the merchant via Meta Business Suite\n  const isEcho = Boolean(msg.is_echo);\n\n  // Echo ID swap: sender/recipient are swapped for echo messages\n  // - Echo: sender = IGSID of page/account, recipient = customer IGSID\n  // - Normal: sender = customer IGSID, recipient = IGSID of page/account\n  const senderId = isEcho\n    ? (messaging.recipient && messaging.recipient.id)\n    : (messaging.sender && messaging.sender.id);\n\n  if (!senderId || !instagramAccountId) return [];\n\n  // Skip deleted messages\n  if (msg.is_deleted) return [];\n\n  let userMessage = msg.text || '';\n  let mediaType = 'text';\n  let mediaUrl = '';\n  const att = msg.attachments && msg.attachments[0];\n  if (att && att.type === 'image') {\n    mediaType = 'image';\n    mediaUrl = (att.payload && att.payload.url) || '';\n  } else if (att && att.type === 'audio') {\n    mediaType = 'audio';\n    mediaUrl = (att.payload && att.payload.url) || '';\n  } else if (att) {\n    // A video, sticker or file is a real message this channel cannot read.\n    // Saying so keeps the conversation alive; returning nothing — what an empty\n    // text used to do — dropped it silently and looked like the bot was broken.\n    userMessage = userMessage ? userMessage + '\\n' + '[The customer sent an attachment this channel cannot process (for example a video, a sticker or a file). Politely ask them to describe it in text, or send a photo or a voice note instead.]' : '[The customer sent an attachment this channel cannot process (for example a video, a sticker or a file). Politely ask them to describe it in text, or send a photo or a voice note instead.]';\n  }\n\n  // For non-echo messages, require actual content\n  if (!isEcho && !userMessage && mediaType === 'text') return [];\n\n  const sessionId = 'ig_' + senderId;\n\n  return [{\n    json: {\n      instagramAccountId,\n      senderId,\n      sessionId,\n      isEcho,\n      messageId: msg.mid || '',\n      replyToMessageId,\n      userMessage,\n      mediaType,\n      mediaUrl\n    }\n  }];\n}\n\n// ── Comment / Story Reply via Changes ─────────────────────────────────────────\nif (changeValue) {\n  const senderId =\n    (changeValue.sender && changeValue.sender.id) ||\n    (changeValue.from && changeValue.from.id) ||\n    '';\n  if (!senderId || senderId === instagramAccountId) return [];\n\n  const userMessage =\n    (changeValue.message && changeValue.message.text) ||\n    changeValue.text ||\n    '';\n  if (!userMessage) return [];\n\n  return [{\n    json: {\n      instagramAccountId,\n      senderId,\n      sessionId: 'ig_' + senderId,\n      isEcho: false,\n      userMessage,\n      mediaType: 'text',\n      mediaUrl: ''\n    }\n  }];\n}\n\nreturn [];"
       },
-      "id": "ig-normalize",
+      "id": "0ad8e52b-38a7-41cc-989a-e1e9b3e66064",
       "name": "Normalize Instagram Payload",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -1060,
-        600
+        304,
+        688
       ]
     },
     {
@@ -128,18 +113,18 @@
         "query": "SELECT\n  i.\"integrationId\",\n  c.\"chatbotId\",\n  i.\"connected\",\n  i.\"status\",\n  i.config->>'connectionSource' AS \"connectionSource\",\n  i.config->>'pageId' AS \"pageId\",\n  i.config->>'instagramAccountId' AS \"instagramAccountId\"\nFROM \"chatbot\".\"Integration\" i\nJOIN \"chatbot\".\"Chatbot\" c ON i.\"chatbotId\" = c.\"chatbotId\"\nWHERE i.platform = 'instagram'\n  AND i.\"connected\" = true\n  AND (\n    i.config->>'instagramAccountId' = '{{ $('Normalize Instagram Payload').item.json.instagramAccountId }}'\n    OR i.config->>'pageId' = '{{ $('Normalize Instagram Payload').item.json.instagramAccountId }}'\n  )\nLIMIT 1;",
         "options": {}
       },
-      "id": "ig-fetch",
+      "id": "2bf397b0-0372-4e95-8c22-5f93408b0567",
       "name": "Fetch Integration",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
       "position": [
-        -840,
-        600
+        528,
+        688
       ],
       "credentials": {
         "postgres": {
-          "id": "3Aiu7UNMUMPB6aNu",
-          "name": "Postgres account"
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
         }
       }
     },
@@ -178,13 +163,13 @@
         },
         "options": {}
       },
-      "id": "ig-guard",
+      "id": "3207c37b-216c-4c2c-93bd-efd06ff07f05",
       "name": "Guard Active",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        -400,
-        600
+        960,
+        688
       ]
     },
     {
@@ -212,13 +197,13 @@
         },
         "options": {}
       },
-      "id": "ig-echo-guard",
+      "id": "beb3a3ea-48dd-4c6e-8e87-d83bfbb4d86b",
       "name": "Is Message Echo",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        -180,
-        600
+        1184,
+        688
       ]
     },
     {
@@ -227,18 +212,18 @@
         "query": "WITH inserted AS (\n  INSERT INTO \"chatbot\".\"ChatMessage\" (\"id\", \"chatbotId\", \"sessionId\", \"userId\", \"role\", \"sentByHuman\", \"content\", \"mediaUrl\", \"mediaType\", \"timestamp\")\n  SELECT\n    'cm_' || md5(random()::text || clock_timestamp()::text),\n    '{{ $('Fetch Integration Secrets').item.json.chatbotId }}',\n    '{{ $('Normalize Instagram Payload').item.json.sessionId }}',\n    (SELECT \"userId\" FROM \"chatbot\".\"Chatbot\" WHERE \"chatbotId\" = '{{ $('Fetch Integration Secrets').item.json.chatbotId }}' LIMIT 1),\n    'assistant',\n    true,\n    COALESCE(\n      NULLIF('{{ $('Normalize Instagram Payload').item.json.userMessage.replace(/'/g, \"''\") }}', ''),\n      '{{ $('Normalize Instagram Payload').item.json.mediaUrl.replace(/'/g, \"''\") }}',\n      CASE WHEN '{{ $('Normalize Instagram Payload').item.json.mediaType }}' = 'image' THEN '[Image]' ELSE '[Audio]' END\n    ),\n    NULLIF('{{ $('Normalize Instagram Payload').item.json.mediaUrl.replace(/'/g, \"''\") }}', ''),\n    NULLIF('{{ $('Normalize Instagram Payload').item.json.mediaType }}', 'text'),\n    NOW()\n  WHERE NOT EXISTS (\n    -- One row per outbound message, whoever sent it:\n    --   • sentByHuman = true  — the Live Inbox API already wrote this send;\n    --   • sentByHuman = false — the AI's own reply, written by Core AI Brain.\n    -- Meta echoes every Send API call back. Without the second branch an AI\n    -- reply appeared twice (once as AI, once as \"human\") and the session was\n    -- wrongly paused. Content is matched first so a genuine human reply sent\n    -- shortly after an AI reply is still logged.\n    SELECT 1 FROM \"chatbot\".\"ChatMessage\"\n    WHERE \"chatbotId\" = '{{ $('Fetch Integration Secrets').item.json.chatbotId }}'\n      AND \"sessionId\" = '{{ $('Normalize Instagram Payload').item.json.sessionId }}'\n      AND \"role\" = 'assistant'\n      AND \"timestamp\" > NOW() - INTERVAL '60 seconds'\n      AND (\n        \"sentByHuman\" = true\n        OR (\n          \"sentByHuman\" = false\n          AND (\n            \"content\" = COALESCE(\n              NULLIF('{{ $('Normalize Instagram Payload').item.json.userMessage.replace(/'/g, \"''\") }}', ''),\n              '{{ $('Normalize Instagram Payload').item.json.mediaUrl.replace(/'/g, \"''\") }}',\n              CASE WHEN '{{ $('Normalize Instagram Payload').item.json.mediaType }}' = 'image' THEN '[Image]' ELSE '[Audio]' END\n            )\n            OR \"timestamp\" > NOW() - INTERVAL '15 seconds'\n          )\n        )\n      )\n  )\n  RETURNING 1\n)\nUPDATE \"chatbot\".\"ChatSession\"\nSET\n  \"lastMessage\" = CASE\n    WHEN '{{ $('Normalize Instagram Payload').item.json.mediaType }}' = 'image' THEN '📷 Sent an image'\n    WHEN '{{ $('Normalize Instagram Payload').item.json.mediaType }}' = 'audio' THEN '🎵 Sent an audio'\n    ELSE '{{ $('Normalize Instagram Payload').item.json.userMessage.replace(/'/g, \"''\") }}'\n  END,\n  \"updatedAt\" = NOW()\nWHERE\n  \"chatbotId\" = '{{ $('Fetch Integration Secrets').item.json.chatbotId }}'\n  AND \"sessionId\" = '{{ $('Normalize Instagram Payload').item.json.sessionId }}'\n  AND EXISTS (SELECT 1 FROM inserted);",
         "options": {}
       },
-      "id": "ig-log-echo",
+      "id": "9961d769-aa1c-40a5-ae16-9887dc779444",
       "name": "Log Echo Message",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
       "position": [
-        40,
-        776
+        1408,
+        864
       ],
       "credentials": {
         "postgres": {
-          "id": "3Aiu7UNMUMPB6aNu",
-          "name": "Postgres account"
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
         }
       },
       "continueOnFail": true
@@ -247,13 +232,13 @@
       "parameters": {
         "jsCode": "// ─────────────────────────────────────────────────────────────────────────────\n// Build Brain Payload (Instagram)\n// 1. Fetch Instagram User Profile (name/username + profile_pic) for the sender.\n// 2. Format profile data & create _upsert payload for PostgreSQL.\n// 3. Return enriched payload for Execute Core AI Brain.\n// ─────────────────────────────────────────────────────────────────────────────\n\nconst igPayload   = ($('Normalize Instagram Payload').item || $('Normalize Instagram Payload').first()).json;\nconst integration = ($('Fetch Integration Secrets').item || $('Fetch Integration Secrets').first()).json;\n\nconst chatbotId   = integration.chatbotId;\nconst sessionId   = igPayload.sessionId;\nconst senderId    = (igPayload.senderId || '').trim();\nconst isEcho      = Boolean(igPayload.isEcho);\nconst userMessage = igPayload.userMessage;\nconst mediaType   = igPayload.mediaType;\nconst mediaUrl    = igPayload.mediaUrl;\n\nconst isInstagramLogin = integration.connectionSource === 'instagram_login';\nconst token = (isInstagramLogin ? integration.instagramAccessToken : (integration.pageAccessToken || integration.pageToken || '')).trim();\n\nlet userName     = 'Instagram User';\nlet profilePhoto = '';\n\n// ── Step 1: Fetch Meta user profile (Instagram Direct Messages) ──────────────\nif (!isEcho && senderId && token) {\n  const baseUrl = isInstagramLogin ? 'https://graph.instagram.com/v20.0' : 'https://graph.facebook.com/v20.0';\n  const profileUrl = `${baseUrl}/${senderId}?fields=name,username,profile_pic&access_token=${token}`;\n\n  try {\n    let profile = null;\n\n    // 1. Try n8n's official httpRequest helper (bypasses sandbox limitations)\n    if (typeof this !== 'undefined' && this.helpers && typeof this.helpers.httpRequest === 'function') {\n      profile = await this.helpers.httpRequest({\n        method: 'GET',\n        url: profileUrl,\n        json: true\n      });\n    } else if (typeof fetch === 'function') {\n      // 2. Fallback to native fetch\n      const res = await fetch(profileUrl);\n      if (res.ok) {\n        profile = await res.json();\n      }\n    }\n\n    if (profile) {\n      const name = (profile.name || '').trim();\n      const username = (profile.username || '').trim();\n      if (name) {\n        userName = name;\n      } else if (username) {\n        userName = `@${username}`;\n      }\n      const photo = profile.profile_pic || profile.profile_picture_url || '';\n      if (photo) {\n        profilePhoto = photo;\n      }\n    }\n  } catch (err) {\n    console.error('[Build Brain Payload] Instagram profile fetch failed:', err.message || err);\n  }\n}\n\n// ── Step 2: Prepare Upsert Data ──────────────────────────────────────────────\nconst upsertPayload = {\n  chatbotId,\n  sessionId,\n  guestName: userName.replace(/'/g, \"''\"),\n  profilePhoto: (profilePhoto || '').replace(/'/g, \"''\")\n};\n\n// ── Step 3: Return enriched payload ──────────────────────────────────────────\nreturn [{\n  json: {\n    chatbotId,\n    sessionId,\n    customerName: userName,\n    profilePhoto: profilePhoto || null,\n    userMessage,\n    messageId: igPayload.messageId || '',\n    replyToMessageId: igPayload.replyToMessageId || '',\n    mediaType,\n    mediaUrl,\n    // Meta serves Facebook/Instagram media from public URLs, so no header is needed.\n    mediaAuthHeader: '',\n    platform: 'instagram',\n    _upsert: upsertPayload\n  }\n}];"
       },
-      "id": "ig-payload",
+      "id": "61357db7-9148-4a94-af9d-8f50dbb76cdd",
       "name": "Build Brain Payload",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        40,
-        584
+        1408,
+        672
       ]
     },
     {
@@ -262,18 +247,18 @@
         "query": "INSERT INTO \"chatbot\".\"ChatSession\" (\"id\", \"chatbotId\", \"sessionId\", \"platform\", \"guestName\", \"profilePhoto\", \"createdAt\", \"updatedAt\")\nVALUES (\n  'cs_' || md5(random()::text || clock_timestamp()::text),\n  '{{ $json._upsert.chatbotId }}',\n  '{{ $json._upsert.sessionId }}',\n  'instagram',\n  '{{ $json._upsert.guestName }}',\n  NULLIF('{{ $json._upsert.profilePhoto }}', ''),\n  NOW(),\n  NOW()\n)\nON CONFLICT (\"chatbotId\", \"sessionId\")\nDO UPDATE SET\n  \"guestName\"    = EXCLUDED.\"guestName\",\n  \"profilePhoto\" = COALESCE(EXCLUDED.\"profilePhoto\", \"chatbot\".\"ChatSession\".\"profilePhoto\"),\n  \"updatedAt\"    = NOW();",
         "options": {}
       },
-      "id": "ig-upsert-session",
+      "id": "17b99cef-6713-47a4-ae80-81a8427ad39c",
       "name": "Upsert Chat Session",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
       "position": [
-        260,
-        584
+        1616,
+        672
       ],
       "credentials": {
         "postgres": {
-          "id": "3Aiu7UNMUMPB6aNu",
-          "name": "Postgres account"
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
         }
       },
       "continueOnFail": true
@@ -282,9 +267,9 @@
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "rXK4xU4dY9NETqjB",
+          "value": "h2i3yuXfNKoPKInm",
           "mode": "list",
-          "cachedResultUrl": "/workflow/rXK4xU4dY9NETqjB",
+          "cachedResultUrl": "/workflow/h2i3yuXfNKoPKInm",
           "cachedResultName": "Core-AI-Brain"
         },
         "workflowInputs": {
@@ -411,13 +396,13 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "ig-exec",
+      "id": "f4d6eeb8-4534-4a2d-83e1-531b9a08f3a1",
       "name": "Execute Core AI Brain",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        480,
-        584
+        1840,
+        672
       ]
     },
     {
@@ -444,13 +429,13 @@
         },
         "options": {}
       },
-      "id": "ig-route",
+      "id": "c75728f0-3522-4f00-a6fb-7153eec142c4",
       "name": "Route Reply Type",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        700,
-        584
+        2064,
+        672
       ]
     },
     {
@@ -475,13 +460,13 @@
         "jsonBody": "={ \"recipient\": { \"id\": {{ JSON.stringify($('Normalize Instagram Payload').item.json.senderId) }} }, \"message\": { \"text\": {{ JSON.stringify($('Execute Core AI Brain').item.json.replyText) }} } }",
         "options": {}
       },
-      "id": "ig-send-text",
+      "id": "211366a7-a5a2-4048-96dc-8e5ae541cfcc",
       "name": "Send Instagram Text",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        920,
-        488
+        2288,
+        576
       ],
       "continueOnFail": true
     },
@@ -490,13 +475,13 @@
         "fieldToSplitOut": "galleryImages",
         "options": {}
       },
-      "id": "ig-split",
+      "id": "92502823-3ddb-4605-b03a-dfef73a15970",
       "name": "Split Gallery",
       "type": "n8n-nodes-base.splitOut",
       "typeVersion": 1,
       "position": [
-        920,
-        680
+        2288,
+        768
       ]
     },
     {
@@ -521,13 +506,13 @@
         "jsonBody": "={ \"recipient\": { \"id\": {{ JSON.stringify($('Normalize Instagram Payload').item.json.senderId) }} }, \"message\": { \"attachment\": { \"type\": \"image\", \"payload\": { \"url\": {{ JSON.stringify($json.galleryImages) }} } } } }",
         "options": {}
       },
-      "id": "ig-send-image",
+      "id": "21365b12-00be-4359-8e0e-8073aabdce81",
       "name": "Send Instagram Gallery Image",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1140,
-        680
+        2496,
+        768
       ],
       "continueOnFail": true
     },
@@ -555,26 +540,26 @@
         },
         "options": {}
       },
-      "id": "ig-has-cards",
+      "id": "451a12f5-3d6c-46a1-b970-989c2fafe200",
       "name": "Has Product Cards?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        700,
-        864
+        2064,
+        944
       ]
     },
     {
       "parameters": {
         "jsCode": "// Instagram generic-template carousel: same limits as Messenger (10 cards,\n// up to two buttons, 80-character title/subtitle). Instagram has no typing\n// indicator, but carousels work on the mobile app. A product with a public\n// post URL gets a second button that opens the original post with every photo.\nconst cards = $('Execute Core AI Brain').item.json.productCards || [];\n\nconst elements = cards.slice(0, 10).map((card) => {\n  const currency = String(card.currency || 'BDT');\n  const amount = Number(card.price);\n  const price = Number.isFinite(amount)\n    ? (currency === 'BDT' ? '৳' : currency + ' ') + amount.toLocaleString('en-US')\n    : String(card.price || '');\n\n  // The second button is the original post, where every photo of the product\n  // lives. web_url needs an absolute HTTPS URL, so a missing or relative\n  // postUrl drops only the button - never the whole card.\n  const postUrl = String(card.postUrl || '');\n  const buttons = [\n    {\n      type: 'postback',\n      title: '🛒 Order',\n      payload: 'ORDER:' + card.productId\n    }\n  ];\n  if (/^https:\\/\\//i.test(postUrl)) {\n    buttons.push({ type: 'web_url', title: '🖼️ Details', url: postUrl });\n  }\n\n  return {\n    title: String(card.name || '').slice(0, 80),\n    subtitle: price.slice(0, 80),\n    image_url: String(card.imageUrl || ''),\n    buttons\n  };\n}).filter((element) => /^https:\\/\\//i.test(element.image_url));\n\nreturn [{\n  json: {\n    carouselBody: {\n      attachment: {\n        type: 'template',\n        payload: {\n          template_type: 'generic',\n          elements\n        }\n      }\n    }\n  }\n}];"
       },
-      "id": "ig-build-carousel",
+      "id": "8b2e891a-d4fe-4fed-b74f-dea2124e2a43",
       "name": "Build Instagram Carousel",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        920,
-        864
+        2288,
+        944
       ]
     },
     {
@@ -599,13 +584,13 @@
         "jsonBody": "={ \"recipient\": { \"id\": {{ JSON.stringify($('Normalize Instagram Payload').item.json.senderId) }} }, \"message\": {{ JSON.stringify($json.carouselBody) }} }",
         "options": {}
       },
-      "id": "ig-send-carousel",
+      "id": "0d6ad2d4-93ea-4e78-9ce7-106d9cb0e260",
       "name": "Send Instagram Carousel",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1140,
-        864
+        2496,
+        944
       ],
       "continueOnFail": true
     },
@@ -619,22 +604,28 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ integrationId: $json.integrationId }) }}",
         "options": {
-          "timeout": 10000,
           "response": {
             "response": {
               "responseFormat": "json"
             }
-          }
+          },
+          "timeout": 10000
         }
       },
-      "id": "b5fb7c2b-cc86-4100-90f2-55c9ea1d4080",
+      "id": "7dfcae64-6db5-4266-87f5-88b583b3a14a",
       "name": "Fetch Integration Secrets",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        -620,
-        600
-      ]
+        736,
+        688
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "EeIIfDudFwWMm6cV",
+          "name": "ChatsFly Automation Gate"
+        }
+      }
     },
     {
       "parameters": {
@@ -642,18 +633,18 @@
         "query": "UPDATE \"chatbot\".\"ChatMessage\" SET \"platformMessageId\" = NULLIF('{{ $('Send Instagram Text').item.json.message_id || '' }}', '') WHERE \"id\" = (SELECT \"id\" FROM \"chatbot\".\"ChatMessage\" WHERE \"chatbotId\" = '{{ $('Fetch Integration Secrets').item.json.chatbotId }}' AND \"sessionId\" = '{{ $('Normalize Instagram Payload').item.json.sessionId }}' AND \"role\" = 'assistant' AND \"sentByHuman\" = false AND \"platformMessageId\" IS NULL ORDER BY \"timestamp\" DESC LIMIT 1) AND NULLIF('{{ $('Send Instagram Text').item.json.message_id || '' }}', '') IS NOT NULL;",
         "options": {}
       },
-      "id": "b526596f-7323-4f10-8b0e-52fdf15677bd",
+      "id": "f4471e54-01e3-4311-a0e2-8bb253699f3f",
       "name": "Store AI Platform Message ID",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
       "position": [
-        5000,
-        1100
+        2720,
+        576
       ],
       "credentials": {
         "postgres": {
-          "id": "3Aiu7UNMUMPB6aNu",
-          "name": "Postgres account"
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
         }
       },
       "continueOnFail": true
@@ -860,17 +851,18 @@
       ]
     }
   },
-  "active": false,
+  "active": true,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
-    "availableInMCP": false
+    "availableInMCP": true
   },
-  "versionId": "ig-v2-echo-upsert-2026",
+  "versionId": "95856071-42c3-4213-b8dd-500ad6267cda",
   "meta": {
-    "instanceId": "087b209646b6dd079cf9977ee44d15bba80c68ee014d83be255b66d73cfc7dfb",
-    "templateCredsSetupCompleted": true
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a3dad0386a06cfe96bd97e23eccfa4fa3a908a0e24c84937245798268e35bbe5"
   },
   "nodeGroups": [],
+  "id": "2D0HYl2sWDzzErBh",
   "tags": []
 }
