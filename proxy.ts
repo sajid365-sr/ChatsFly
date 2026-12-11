@@ -2,6 +2,7 @@ import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
 import { NextResponse } from 'next/server'
 import { REGION_COOKIE, detectCountryFromHeaders } from '@/lib/core/region'
 import { isClerkAdminFromClaims, getExplicitClerkRole } from '@/lib/core/admin-rbac'
+import { getDomainRouting } from '@/lib/core/domain-routing'
 
 const isPublicRoute = createRouteMatcher([
   '/sign-in(.*)', 
@@ -68,7 +69,7 @@ const isAdminRoute = createRouteMatcher([
 
 export default clerkMiddleware(async (auth, request) => {
   const { pathname } = request.nextUrl
-  const host = request.headers.get('host') ?? ''
+  const host = request.nextUrl.hostname
 
   // ----------------------------------------------------------------
   // Subdomain routing
@@ -79,11 +80,12 @@ export default clerkMiddleware(async (auth, request) => {
   // dev.chatsfly.com    → all-in-one staging/dev environment (/dashboard, /admin)
   // ----------------------------------------------------------------
   const appDomain = process.env.NEXT_PUBLIC_APP_DOMAIN ?? 'chatsfly.com'
-  const isDevDomain = host === `dev.${appDomain}` || host === `www.dev.${appDomain}` || host.startsWith('dev.')
-  const isMainDomain = (host === appDomain || host === `www.${appDomain}`) && !isDevDomain
-  const isAppSubdomain = (host === `app.${appDomain}` || host.startsWith('app.')) && !isDevDomain
-  const isCfhqSubdomain = (host === `cfhq.${appDomain}` || host.startsWith('cfhq.')) && !isDevDomain
-  const isLegacyAdminSubdomain = (host === `admin.${appDomain}` || host.startsWith('admin.')) && !isDevDomain
+  const {
+    isMainDomain,
+    isAppSubdomain,
+    isCfhqSubdomain,
+    isLegacyAdminSubdomain,
+  } = getDomainRouting(host, appDomain)
   const isAdminSubdomain = isCfhqSubdomain || isLegacyAdminSubdomain
 
   // Legacy admin.chatsfly.com → permanent redirect to cfhq.chatsfly.com (clean URL)
