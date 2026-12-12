@@ -93,9 +93,8 @@ export function CreateAgentDialog({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: trimmed,
-          // Storing the tier key (not a concrete model id) keeps Simple mode
-          // canonical: Setup then highlights the exact card that was
-          // chosen, and admin can repoint the tier without touching this bot.
+          // The API resolves this preset to its configured model ID before
+          // writing the chatbot record.
           promptMode: "simple",
           model: DEFAULT_CREATE_TIER,
           provider: "openrouter",
