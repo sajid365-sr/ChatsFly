@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { exchangeMetaBusinessLoginCode } from "./meta-business-login";
@@ -34,12 +34,13 @@ export function useFacebookIntegration(
   const [selectedPageId, setSelectedPageId] = useState<string | null>(null);
   const [facebookUserToken, setFacebookUserToken] = useState<string | null>(null);
   const [activeFbPlatform, setActiveFbPlatform] = useState<string>("facebook");
+  const activeChatbotIdRef = useRef(chatbotId);
 
-  const fetchPages = async (token: string) => {
+  const fetchPages = async (token: string, targetChatbotId = chatbotId) => {
     setLoadingPages(true);
     setIsFbModalOpen(true);
     try {
-      const res = await fetch(`/api/chatbots/${chatbotId}/integrations/facebook/pages`, {
+      const res = await fetch(`/api/chatbots/${targetChatbotId}/integrations/facebook/pages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userToken: token }),
@@ -60,8 +61,9 @@ export function useFacebookIntegration(
     }
   };
 
-  const handleFacebookConnect = (platform: string = "facebook") => {
+  const handleFacebookConnect = (platform: string = "facebook", targetChatbotId = chatbotId) => {
     setActiveFbPlatform(platform);
+    activeChatbotIdRef.current = targetChatbotId;
 
     if (!businessLoginConfigId) {
       toast.error("Facebook Login for Business is not configured for this Meta app.");
@@ -95,7 +97,7 @@ export function useFacebookIntegration(
             throw new Error("Meta did not return an access token.");
           }
           setFacebookUserToken(userToken);
-          await fetchPages(userToken);
+          await fetchPages(userToken, targetChatbotId);
         } catch (error) {
           toast.error(error instanceof Error ? error.message : "Facebook login failed");
         }
@@ -116,7 +118,7 @@ export function useFacebookIntegration(
 
     setLoadingPages(true);
     try {
-      const r = await fetch(`/api/chatbots/${chatbotId}/integrations/${activeFbPlatform}/connect`, {
+      const r = await fetch(`/api/chatbots/${activeChatbotIdRef.current}/integrations/${activeFbPlatform}/connect`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 

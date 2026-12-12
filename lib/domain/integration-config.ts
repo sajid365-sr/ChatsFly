@@ -43,10 +43,9 @@ export const SAFE_CONFIG_KEYS = [
   "commentReply",
   "embedCode",
   "widgetPosition",
-  // Read and written back by the channel settings modal (ConfigureChannelModal).
-  // Omitting these does not just hide them — the modal would fall back to its
-  // defaults and the next save would persist those defaults over the merchant's
-  // real choices.
+  // Keep legacy and automation settings available to API consumers. The
+  // channel modal only reads token expiry metadata; reconnect flows use the
+  // platform-specific connect routes to refresh credentials and subscriptions.
   "muteAiOnHandover",
   "directMessagingAiEnabled",
   "tokenStatus",

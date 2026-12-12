@@ -59,7 +59,7 @@ export function useWhatsAppIntegration(
     return () => window.removeEventListener("message", handleWhatsAppSignupMessage);
   }, []);
 
-  const connectWhatsApp = async () => {
+  const connectWhatsApp = async (targetChatbotId = chatbotId) => {
     if (!waForm.accessToken || !waForm.phoneNumberId) {
       toast.error("Please fill in all fields");
       return;
@@ -67,7 +67,7 @@ export function useWhatsAppIntegration(
 
     setWaLoading(true);
     try {
-      const r = await fetch(`/api/chatbots/${chatbotId}/integrations/whatsapp/connect`, {
+      const r = await fetch(`/api/chatbots/${targetChatbotId}/integrations/whatsapp/connect`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(waForm)
@@ -84,7 +84,7 @@ export function useWhatsAppIntegration(
     }
   };
 
-  const connectWhatsAppEmbedded = async (code: string) => {
+  const connectWhatsAppEmbedded = async (code: string, targetChatbotId = chatbotId) => {
     const phoneNumberId = whatsappSignupSessionRef.current.phoneNumberId || whatsappSignupSession.phoneNumberId;
     const wabaId = whatsappSignupSessionRef.current.wabaId || whatsappSignupSession.wabaId;
 
@@ -95,7 +95,7 @@ export function useWhatsAppIntegration(
 
     setWaLoading(true);
     try {
-      const response = await fetch(`/api/chatbots/${chatbotId}/integrations/whatsapp/embedded/connect`, {
+      const response = await fetch(`/api/chatbots/${targetChatbotId}/integrations/whatsapp/embedded/connect`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -122,7 +122,7 @@ export function useWhatsAppIntegration(
     }
   };
 
-  const startWhatsAppEmbeddedSignup = () => {
+  const startWhatsAppEmbeddedSignup = (targetChatbotId = chatbotId) => {
     if (!metaAppId || !whatsappConfigId) {
       toast.error(t("whatsapp_modal.embeddedUnavailable"));
       return;
@@ -149,7 +149,7 @@ export function useWhatsAppIntegration(
           return;
         }
 
-        connectWhatsAppEmbedded(code);
+        connectWhatsAppEmbedded(code, targetChatbotId);
       },
       {
         config_id: whatsappConfigId,
