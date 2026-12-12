@@ -74,8 +74,8 @@ export default function GlobalPlatformsPage() {
   // Configure Channel Modal state
   const [configuringChannel, setConfiguringChannel] = useState<ChannelItem | null>(null);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState<boolean>(false);
-  const [channelToDisconnect, setChannelToDisconnect] = useState<ChannelItem | null>(null);
-  const [disconnecting, setDisconnecting] = useState(false);
+  const [channelToRemove, setChannelToRemove] = useState<ChannelItem | null>(null);
+  const [removingChannel, setRemovingChannel] = useState(false);
 
   // Connect New Channel dropdown state
   const [isConnectDropdownOpen, setIsConnectDropdownOpen] = useState<boolean>(false);
@@ -303,33 +303,41 @@ export default function GlobalPlatformsPage() {
     router.replace(query ? `/dashboard/platforms?${query}` : "/dashboard/platforms", { scroll: false });
   }, [router, searchParams, t]);
 
-  // ── Disconnect Channel ───────────────────────────────────────────────────
-  const handleDisconnectChannel = (channelItem: ChannelItem) => {
-    setChannelToDisconnect(channelItem);
+  // ── Remove Channel ────────────────────────────────────────────────────────
+  const handleRemoveChannel = (channelItem: ChannelItem) => {
+    setChannelToRemove(channelItem);
   };
 
-  const confirmDisconnectChannel = async () => {
-    if (!channelToDisconnect || disconnecting) return;
-    setDisconnecting(true);
+  const confirmRemoveChannel = async () => {
+    if (!channelToRemove || removingChannel) return;
+    setRemovingChannel(true);
     try {
-      const response = await fetch(`/api/integrations/${channelToDisconnect.integrationId}`, {
+      const response = await fetch(`/api/integrations/${channelToRemove.integrationId}`, {
         method: "DELETE",
       });
-      if (!response.ok) throw new Error("Failed to disconnect channel");
+      const result = (await response.json()) as {
+        success?: boolean;
+        cleanupWarning?: boolean;
+      };
+      if (!response.ok || !result.success) throw new Error("Failed to remove integration");
       setIntegrations((prev) =>
         prev.filter(
           (item) =>
-            item.integrationId !== channelToDisconnect.integrationId &&
-            item.id !== channelToDisconnect.id
+            item.integrationId !== channelToRemove.integrationId &&
+            item.id !== channelToRemove.id
         )
       );
-      toast.success(t("disconnectConfirm.success", { name: channelToDisconnect.accountName, defaultValue: "Disconnected {{name}}" }));
-      setChannelToDisconnect(null);
+      if (result.cleanupWarning) {
+        toast.warning(t("removeConfirm.cleanupWarning"));
+      } else {
+        toast.success(t("removeConfirm.success", { name: channelToRemove.accountName }));
+      }
+      setChannelToRemove(null);
     } catch {
       await loadData();
-      toast.error(t("disconnectConfirm.error", "Failed to disconnect channel."));
+      toast.error(t("removeConfirm.error"));
     } finally {
-      setDisconnecting(false);
+      setRemovingChannel(false);
     }
   };
 
@@ -414,7 +422,7 @@ export default function GlobalPlatformsPage() {
           setConfiguringChannel(item);
           setIsConfigModalOpen(true);
         }}
-        onDisconnect={handleDisconnectChannel}
+        onRemove={handleRemoveChannel}
       />
 
       {/* All Integration Modals */}
@@ -476,45 +484,57 @@ export default function GlobalPlatformsPage() {
       />
 
       <Dialog
-        open={channelToDisconnect !== null}
+        open={channelToRemove !== null}
         onOpenChange={(open) => {
-          if (!open && !disconnecting) setChannelToDisconnect(null);
+          if (!open && !removingChannel) setChannelToRemove(null);
         }}
       >
-        <DialogContent showCloseButton={!disconnecting} className="max-w-md gap-0 overflow-hidden p-0">
+        <DialogContent showCloseButton={!removingChannel} className="max-w-md gap-0 overflow-hidden p-0">
           <DialogHeader className="gap-3 p-6 pb-5">
             <div className="flex size-11 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
               <AlertTriangle className="size-5" />
             </div>
             <DialogTitle className="text-lg font-semibold">
-              {t("disconnectConfirm.title", "Disconnect this channel?")}
+              {t("removeConfirm.title")}
             </DialogTitle>
             <DialogDescription className="leading-relaxed">
-              {t("disconnectConfirm.description", {
-                name: channelToDisconnect?.accountName ?? "",
-                defaultValue: "Disconnecting {{name}} will stop AI auto-replies for this channel. You can connect it again later.",
+              {t("removeConfirm.description", {
+                name: channelToRemove?.accountName ?? "",
               })}
             </DialogDescription>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              {t("removeConfirm.historyRetained")}
+            </p>
+            {channelToRemove?.platform === "website" && (
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                {t("removeConfirm.websiteNotice")}
+              </p>
+            )}
+            {["facebook", "n8n_facebook", "instagram", "whatsapp"].includes(channelToRemove?.platform ?? "") && (
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                {t("removeConfirm.metaAuthorizationNotice")}
+              </p>
+            )}
           </DialogHeader>
           <DialogFooter className="mx-0 mb-0 px-6 py-5">
             <Button
               type="button"
               variant="outline"
-              disabled={disconnecting}
-              onClick={() => setChannelToDisconnect(null)}
+              disabled={removingChannel}
+              onClick={() => setChannelToRemove(null)}
             >
-              {t("disconnectConfirm.cancel", "Cancel")}
+              {t("removeConfirm.cancel")}
             </Button>
             <Button
               type="button"
               variant="destructive"
-              disabled={disconnecting}
-              onClick={() => void confirmDisconnectChannel()}
+              disabled={removingChannel}
+              onClick={() => void confirmRemoveChannel()}
             >
-              {disconnecting && <Loader2 className="mr-2 size-4 animate-spin" />}
-              {disconnecting
-                ? t("disconnectConfirm.disconnecting", "Disconnecting…")
-                : t("disconnectConfirm.confirm", "Disconnect")}
+              {removingChannel && <Loader2 className="mr-2 size-4 animate-spin" />}
+              {removingChannel
+                ? t("removeConfirm.removing")
+                : t("removeConfirm.confirm")}
             </Button>
           </DialogFooter>
         </DialogContent>

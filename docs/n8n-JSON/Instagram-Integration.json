@@ -139,6 +139,53 @@
           },
           "conditions": [
             {
+              "id": "ig-integration-id",
+              "leftValue": "={{ $json.integrationId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7ce7383b-4276-45f2-9f7a-f610eb0770dc",
+      "name": "Guard Integration Match",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        640,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const normalized = $('Normalize Instagram Payload').first().json;\nconsole.error('[Instagram Integration Guard] No connected integration matched webhook account ID:', normalized.instagramAccountId || 'unknown');\nreturn [];"
+      },
+      "id": "653e5f38-1639-455e-9f66-63f6e2b089e0",
+      "name": "Log Unmatched Integration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        928
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
               "id": "g-conn",
               "leftValue": "={{ $('Fetch Integration Secrets').item.json.connected }}",
               "rightValue": true,
@@ -597,7 +644,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://chatsfly-ai.vercel.app/api/internal/integration-secrets",
+        "url": "https://chatsfly.com/api/internal/integration-secrets",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
@@ -622,8 +669,8 @@
       ],
       "credentials": {
         "httpHeaderAuth": {
-          "id": "EeIIfDudFwWMm6cV",
-          "name": "ChatsFly Automation Gate"
+          "id": "SMRPtFZLE6imhqQV",
+          "name": "Callback Secret"
         }
       }
     },
@@ -650,7 +697,64 @@
       "continueOnFail": true
     }
   ],
-  "pinData": {},
+  "pinData": {
+    "Webhook": [
+      {
+        "json": {
+          "headers": {
+            "host": "automation.chatsfly.com",
+            "user-agent": "facebookexternalua",
+            "content-length": "424",
+            "accept": "*/*",
+            "accept-encoding": "deflate, gzip",
+            "content-type": "application/json",
+            "instagram-api-version": "v25.0",
+            "x-forwarded-for": "31.13.127.72",
+            "x-forwarded-host": "automation.chatsfly.com",
+            "x-forwarded-port": "443",
+            "x-forwarded-proto": "https",
+            "x-forwarded-server": "f68994247732",
+            "x-hub-signature": "sha1=4487d3f3e72eb1f77751067ce5f2898049d194c1",
+            "x-hub-signature-256": "sha256=3a0554f36cb3be99ee87c0c32dc8b4c8f574967e896ef527e2d7cc15923aa4b7",
+            "x-real-ip": "31.13.127.72"
+          },
+          "params": {},
+          "query": {},
+          "body": {
+            "object": "instagram",
+            "entry": [
+              {
+                "time": 1797093176713,
+                "id": "17841405857679843",
+                "messaging": [
+                  {
+                    "sender": {
+                      "id": "17841405857679843"
+                    },
+                    "recipient": {
+                      "id": "1180940268036890"
+                    },
+                    "timestamp": 1797093176181,
+                    "message": {
+                      "mid": "aWdfZAG1faXRlbToxOklHTWVzc2FnZAUlEOjE3ODQxNDA1ODU3Njc5ODQzOjM0MDI4MjM2Njg0MTcxMDMwMTI0NDI2MDAxMTY1NzA1MTQ4NTIwMDozMzE1MDUxNzg5NzYyMDkzOTgwNjY1OTYxMjA2MzU2Mzc3NgZDZD",
+                      "text": "হাই",
+                      "is_echo": true
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "webhookUrl": "https://automation.chatsfly.com/webhook/chatsfly-instagram",
+          "executionMode": "production"
+        },
+        "pairedItem": {
+          "item": 0,
+          "input": 1
+        }
+      }
+    ]
+  },
   "connections": {
     "Webhook": {
       "main": [
@@ -701,7 +805,25 @@
       "main": [
         [
           {
+            "node": "Guard Integration Match",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard Integration Match": {
+      "main": [
+        [
+          {
             "node": "Fetch Integration Secrets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Unmatched Integration",
             "type": "main",
             "index": 0
           }
@@ -857,7 +979,7 @@
     "binaryMode": "separate",
     "availableInMCP": true
   },
-  "versionId": "95856071-42c3-4213-b8dd-500ad6267cda",
+  "versionId": "cb50d492-d8cd-48be-af18-476692e8d6c7",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "a3dad0386a06cfe96bd97e23eccfa4fa3a908a0e24c84937245798268e35bbe5"

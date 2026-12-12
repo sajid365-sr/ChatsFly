@@ -22,7 +22,7 @@
 
 ## ⚠️ ক্রম (order) — এটাই সবচেয়ে গুরুত্বপূর্ণ
 
-n8n token **অ্যাপের API দিয়ে নয়, সরাসরি Postgres থেকে** পড়ে। তাই কোনো row `v1:...` হয়ে গেলে যে workflow-তে decrypt step নেই, সেটি ciphertext-কে token ভেবে Meta-কে পাঠাবে এবং ওই channel-এর **প্রতিটি reply ব্যর্থ হবে**।
+বর্তমান workflow-তে n8n token সরাসরি Postgres থেকে পড়ে না; `Fetch Integration Secrets` node অ্যাপের internal API থেকে decrypted config আনে। কোনো workflow যদি পুরোনো direct-DB query ব্যবহার করে, সেটি `v1:...` ciphertext-কে token ভেবে Meta-কে পাঠাবে এবং ওই channel-এর reply ব্যর্থ হবে।
 
 সঠিক ক্রম:
 
@@ -33,7 +33,7 @@ n8n token **অ্যাপের API দিয়ে নয়, সরাসর
 ৪. দুই-তিনটি live test message
 ```
 
-২. Deploy করুন। এই deploy-এর পর **নতুন** connect করা channel থেকে যাওয়া token `v1:...` হিসেবে সংরক্ষিত হবে। পুরোনো row-গুলো এখনো plaintext — dual-read থাকায় সেগুলোও আগের মতোই ঠিকঠাক কাজ করবে।
+২. Deploy করুন। এই deploy-এর পর **নতুন** connect করা channel-এর token `v1:...` হিসেবে সংরক্ষিত হবে। পুরোনো plaintext row-গুলো legacy read-এ চলতে পারে; আগে থেকে encrypted row-গুলো খুলতে লেখার সময়কার একই `INTEGRATION_ENCRYPTION_KEY` লাগবে। key না মিললে সেই integration reauthorize/reconnect করতে হবে।
 
 ---
 
@@ -99,7 +99,7 @@ n8n → Credentials → **Create New** → **Header Auth**
 | `Response is not valid JSON` (নতুন) | deployment-এ route-টি নেই (পুরোনো build) — plain HTML ফিরছিল, তাই node এখন JSON দাবি করে |
 | HTML output | আগের আচরণ, এখন আর হবে না — উপরের JSON-বাধাই ধরে ফেলবে |
 
-> **আগের নমুনা-key পরীক্ষাটি বাদ:** ওটি `require('crypto')`-এর উপর নির্ভরশীল ছিল, যা hosted n8n-এ চলে না — তাই আর প্রযোজ্য নয়। key মিলছে কি না দেখতে এখন অ্যাপের boot log-এর fingerprint (`[env-audit] INTEGRATION_ENCRYPTION_KEY loaded (fingerprint …)`) ব্যবহার করুন।
+> **আগের নমুনা-key পরীক্ষাটি বাদ:** ওটি `require('crypto')`-এর উপর নির্ভরশীল ছিল, যা hosted n8n-এ চলে না — তাই আর প্রযোজ্য নয়। n8n-এ encryption key লাগে না। অ্যাপের boot log-এর fingerprint (`[env-audit] INTEGRATION_ENCRYPTION_KEY loaded (fingerprint …)`) আগের app deployment-এর fingerprint-এর সঙ্গে তুলনা করে কোন key load হয়েছে তা শনাক্ত করতে ব্যবহার করুন।
 
 ---
 
@@ -111,7 +111,7 @@ n8n → Credentials → **Create New** → **Header Auth**
 node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 ```
 
-২. Deploy করুন। এই deploy-এর পর **নতুন** connect করা channel থেকে যাওয়া token `v1:...` হিসেবে সংরক্ষিত হবে। পুরোনো row-গুলো এখনো plaintext — এবং dual-read দুটি ঠিকঠাক কাজ করবে।
+২. Deploy করুন। এই deploy-এর পর **নতুন** connect করা channel-এর token `v1:...` হিসেবে সংরক্ষিত হবে। পুরোনো plaintext row-গুলো legacy read-এ চলতে পারে; আগে থেকে encrypted row-গুলো খুলতে লেখার সময়কার একই key লাগবে।
 ---
 
 ## ধাপ ৩ — Backfill (DB-তে লেখে)
@@ -163,7 +163,7 @@ FROM "chatbot"."Integration" WHERE config->>'pageToken' IS NOT NULL;
 |---|---|
 | n8n node কাজ করছে না | পুরোনো workflow ফিরিয়ে import করুন, backfill **করবেন না** — কিছুই encrypt হয়নি, তাই সব আগের মতো |
 | Backfill-এর পর channel বন্ধ | DB backup থেকে row restore করুন, অথবা functional key দিয়ে `decryptSecret()` চালিয়ে plaintext লিখুন |
-| Key হারিয়ে গেছে | Encrypted row আর পড়া যাবে না — encrypted column-এ **key backup ছাড়া কোনো recovery নেই**। Coolify ও n8n-এর credential backup রাখুন |
+| Key হারিয়ে গেছে | Encrypted row আর পড়া যাবে না — encrypted column-এ **key backup ছাড়া কোনো recovery নেই**। `INTEGRATION_ENCRYPTION_KEY` আলাদা নিরাপদ password manager/secret backup-এ রাখুন; n8n-এ এই key লাগে না |
 
 > ⚠️ **`INTEGRATION_ENCRYPTION_KEY` হারানো = সব encrypted token হারানো।** এই key-টি password manager-এ রাখুন।
 

@@ -672,6 +672,34 @@ describe("typing indicators and product cards", () => {
   });
 });
 
+describe("Instagram integration lookup guard", () => {
+  it("only requests integration secrets for a matched ID and logs unmatched account IDs", () => {
+    const workflow = loadWorkflow("Instagram-Integration.json");
+    const connections = workflow.connections as Record<
+      string,
+      { main?: Array<Array<{ node?: string }>> }
+    >;
+    const guard = workflow.nodes.find((node) => node.name === "Guard Integration Match");
+    const guardConditions = (
+      guard?.parameters?.conditions as { conditions?: Array<{ leftValue?: string }> } | undefined
+    )?.conditions;
+    const logger = workflow.nodes.find((node) => node.name === "Log Unmatched Integration");
+    const loggerCode = String(logger?.parameters?.jsCode ?? "");
+
+    expect(connections["Fetch Integration"]?.main?.[0]?.[0]?.node).toBe("Guard Integration Match");
+    expect(guardConditions?.[0]?.leftValue).toBe("={{ $json.integrationId }}");
+    expect(connections["Guard Integration Match"]?.main?.[0]?.[0]?.node).toBe(
+      "Fetch Integration Secrets"
+    );
+    expect(connections["Guard Integration Match"]?.main?.[1]?.[0]?.node).toBe(
+      "Log Unmatched Integration"
+    );
+    expect(loggerCode).toContain("normalized.instagramAccountId");
+    expect(loggerCode).toContain("return []");
+    expect(connections["Log Unmatched Integration"]).toBeUndefined();
+  });
+});
+
 /**
  * The agent's tool schemas.
  *

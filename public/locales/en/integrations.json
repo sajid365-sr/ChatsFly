@@ -19,6 +19,20 @@
     "success": "Disconnected {{name}}",
     "error": "Failed to disconnect channel."
   },
+  "removeConfirm": {
+    "open": "Remove {{name}} integration",
+    "title": "Remove this integration?",
+    "description": "Removing {{name}} deletes its saved connection credentials and stops new messages and AI replies for this integration.",
+    "historyRetained": "Existing conversations, contacts, notes, tags, and orders will be kept.",
+    "websiteNotice": "The current website embed code will stop working. After reconnecting, install the new embed code on your website.",
+    "metaAuthorizationNotice": "If no other integration uses this account, ChatsFly will try to remove its webhook subscription. This does not revoke the overall Meta app permission; remove ChatsFly from Meta Business Integrations to revoke that separately.",
+    "cancel": "Cancel",
+    "confirm": "Remove integration",
+    "removing": "Removing…",
+    "success": "Removed {{name}}",
+    "cleanupWarning": "The integration was removed, but provider cleanup could not be confirmed. Review the account's webhook/app subscriptions in Meta Business Integrations.",
+    "error": "Failed to remove integration."
+  },
   "modalTitle": "Channel Configuration",
   "tabs": {
     "general": "General & Bot Assignment",

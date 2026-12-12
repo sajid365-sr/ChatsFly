@@ -8,9 +8,9 @@
  * `atob` here rather than node:crypto.
  *
  * The key fingerprint is the first 8 hex characters of SHA-256 over the raw key
- * bytes. It exists so the app's boot log and n8n's environment can be compared
- * when decryption starts failing, without the key itself ever being logged or
- * moved between systems. It is a diagnostic, never a security boundary.
+ * bytes. It identifies which key the app loaded when stored integration
+ * credentials fail to decrypt, without logging or moving the key itself. It is
+ * a diagnostic, never a security boundary.
  */
 
 /** Environment variable holding the base64-encoded 32-byte master key. */

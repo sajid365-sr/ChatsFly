@@ -19,6 +19,20 @@
     "success": "{{name}} disconnect হয়েছে",
     "error": "Channel disconnect করা যায়নি।"
   },
+  "removeConfirm": {
+    "open": "{{name}} integration সরান",
+    "title": "এই integration সরাবেন?",
+    "description": "{{name}} সরালে এর সংরক্ষিত connection credentials মুছে যাবে এবং এই integration-এ নতুন message ও AI reply বন্ধ হবে।",
+    "historyRetained": "আগের conversation, contact, note, tag এবং order সংরক্ষিত থাকবে।",
+    "websiteNotice": "বর্তমান website embed code কাজ করা বন্ধ করবে। আবার connect করার পর নতুন embed code website-এ বসান।",
+    "metaAuthorizationNotice": "অন্য কোনো integration এই account ব্যবহার না করলে ChatsFly এর webhook subscription সরানোর চেষ্টা করবে। এতে Meta app-এর সামগ্রিক permission বাতিল হবে না; সম্পূর্ণ permission সরাতে Meta Business Integrations থেকে ChatsFly remove করুন।",
+    "cancel": "বাতিল",
+    "confirm": "Integration সরান",
+    "removing": "সরানো হচ্ছে…",
+    "success": "{{name}} সরানো হয়েছে",
+    "cleanupWarning": "Integration সরানো হয়েছে, তবে provider cleanup নিশ্চিত করা যায়নি। Meta Business Integrations-এ account-এর webhook/app subscription পরীক্ষা করুন।",
+    "error": "Integration সরানো যায়নি।"
+  },
   "modalTitle": "Channel Configuration",
   "tabs": {
     "general": "General & Bot Assignment",

@@ -164,6 +164,15 @@ export async function subscribeFacebookPageToApp(pageId: string, pageAccessToken
   return syncFacebookWebhookSubscriptions(pageId, pageAccessToken);
 }
 
+export async function unsubscribeFacebookPageFromApp(pageId: string, pageAccessToken: string) {
+  const params = new URLSearchParams({ access_token: pageAccessToken });
+
+  return fetchFacebookJson<{ success?: boolean }>(
+    `${FACEBOOK_GRAPH_BASE_URL}/${encodeURIComponent(pageId)}/subscribed_apps?${params.toString()}`,
+    { method: "DELETE" }
+  );
+}
+
 export async function syncFacebookWebhookSubscriptions(pageId: string, pageAccessToken: string) {
   const params = new URLSearchParams({
     subscribed_fields: "messages,message_echoes,messaging_postbacks,feed",
