@@ -120,7 +120,7 @@ npm run build        # exit 0
 |---|---|---|
 | R1 | ৫টি workflow n8n-এ import — Core · WhatsApp · Facebook · Instagram · Web-Playground | ইউজার |
 | R2 | n8n-এ `Cloudinary Upload` Basic Auth credential + `Cloudinary Config`-এ cloud name | ইউজার |
-| R3 | FB/IG/WA-তে `ChatsFly Internal` Header Auth (`x-n8n-secret` = `N8N_CALLBACK_SECRET`) | ইউজার |
+| R3 | FB/IG/WA-তে `ChatsFly Internal` Header Auth (`x-callback-secret` = `N8N_CALLBACK_SECRET`) | ইউজার |
 | R4 | Gemini paid billing চালু | ইউজার |
 | R5 | Cloudinary retention নীতি — এখন কোনো auto-delete নেই | সিদ্ধান্ত |
 | R6 | Privacy policy-তে media সংরক্ষণ যোগ | ইউজার/আইনি |
@@ -665,7 +665,7 @@ n8n token অ্যাপের API দিয়ে নয়, **সরাসর
 
 ⚠️ **এখনো বাকি — ইউজারের কাজ**
 
-- n8n-এ ৩টি workflow import। **কোনো env variable লাগে না** (২০২৬-১০-১৮-এ নকশা বদলেছে — নিচের সংশোধনের লগ দেখুন)। শুধু একটি **Header Auth credential** তৈরি করতে হবে: নাম `ChatsFly Internal`, header `x-n8n-secret`, মান = Vercel-এর `N8N_CALLBACK_SECRET` — তারপর তিন adapter-এ `Fetch Integration Secrets` node-এ সেটি বেছে নিতে হবে (নির্দেশ: [`integration-token-encryption.md`](../integration-token-encryption.md) §১.২)
+- n8n-এ ৩টি workflow import। **কোনো env variable লাগে না** (২০২৬-১০-১৮-এ নকশা বদলেছে — নিচের সংশোধনের লগ দেখুন)। শুধু একটি **Header Auth credential** তৈরি করতে হবে: নাম `ChatsFly Internal`, header `x-callback-secret`, মান = app environment-এর `N8N_CALLBACK_SECRET` — তারপর তিন adapter-এ `Fetch Integration Secrets` node-এ সেটি বেছে নিতে হবে (নির্দেশ: [`integration-token-encryption.md`](../integration-token-encryption.md) §১.২)
 - অ্যাপ deploy → `npm run secrets:encrypt` (**DB-তে লেখে — আলাদা অনুমতি সাপেক্ষ**) → প্রতিটি channel-এ live test
 
 ⚠️ **যাচাই করা হয়নি:** কোনো live Meta webhook end-to-end test চালানো হয়নি, এবং backfill **ইচ্ছাকৃতভাবে চালানো হয়নি** — `--apply` ইউজারের অনুমতি ছাড়া নিষিদ্ধ।
@@ -702,7 +702,7 @@ AI ভুল name/phone/address দিতে পারে, হ্যালুস
 2. **Zod schema বানান** (প্রকল্পে Zod আগেই আছে): phone (BD format), name (খালি নয়, দৈর্ঘ্য), address (ন্যূনতম দৈর্ঘ্য), quantity (ইন্টিজার, > ০, একটি sensible maximum), product (আসলেই ওই workspace-এর catalog-এ আছে কি না)।
 3. **দুটি পথ — ইউজারকে দেখিয়ে সিদ্ধান্ত নিন:**
    - **ক) n8n-এর ভেতরে validation:** `Create Order`-এর আগে একটি Code node। দ্রুত, কিন্তু logic n8n JSON-এ আটকে যায় (version control দুর্বল) এবং Zod ব্যবহার করা যায় না।
-   - **খ) Next.js-এ validation API:** নতুন route `POST /api/internal/orders` (TASK-05-এর মতো `x-n8n-secret` shared-secret + `timingSafeEqual` দিয়ে সুরক্ষিত)। n8n সরাসরি INSERT না করে এখানে POST করে। Zod-এর পূর্ণ শক্তি পাওয়া যায়, logic টেস্টযোগ্য, git-এ থাকে।
+   - **খ) Next.js-এ validation API:** নতুন route `POST /api/internal/orders` (TASK-05-এর মতো `x-callback-secret` shared-secret + `timingSafeEqual` দিয়ে সুরক্ষিত)। n8n সরাসরি INSERT না করে এখানে POST করে। Zod-এর পূর্ণ শক্তি পাওয়া যায়, logic টেস্টযোগ্য, git-এ থাকে।
    > **সুপারিশ: পথ খ** — তবে এতে BD → US-East একটি hop যোগ হয় (~230ms)। যেহেতু এটি order-confirm path-এ (অপেক্ষাকৃত কম frequent), latency গ্রহণযোগ্য।
 4. **পরীক্ষা ব্যর্থ হলে:** order তৈরি না করে AI-কে feedback দিন (n8n-এ error output → agent আরেকবার জিজ্ঞেস করবে)। ব্যবহারকারীকে কখনো ফেক confirmation দেখাবেন না।
 5. **Confirmation step:** গুরুত্বপূর্ণ order-এ (যেমন phone/address) চূড়ান্ত INSERT-এর আগে customer-এর কাছ থেকে explicit হ্যাঁ নেওয়া — **অন্ততপক্ষে** AI-এর reply-তে সংক্ষিপ্ত সারসংক্ষেপ যাচাই করানো।
@@ -746,7 +746,7 @@ AI ভুল name/phone/address দিতে পারে, হ্যালুস
 
 **API চুক্তি — `POST /api/internal/orders`**
 
-`x-n8n-secret` (timing-safe; secret না থাকলে endpoint **বন্ধ**, খোলা নয়)।
+`x-callback-secret` (timing-safe; secret না থাকলে endpoint **বন্ধ**, খোলা নয়)।
 
 **ব্যবসায়িক ব্যর্থতা সবসময় HTTP 200** + `{ success: false, reason, issues }`। কারণ n8n non-2xx-কে "node failed" বানায় — তখন AI Agent অস্পষ্ট transport error দেখে, আসল কারণটা নয়। 200 হলে agent `reason` পড়ে customer-কে **ঠিক জিনিসটাই** আবার জিজ্ঞেস করতে পারে। 401 / 400 / 500 শুধু সেইসবের জন্য যা AI ঠিক করতে পারে না।
 

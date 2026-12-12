@@ -21,11 +21,11 @@ import { checkRateLimit, clientAddress, type RateLimitRule } from "@/lib/widget/
  * so there was no second way to hand it the key.
  *
  * This route moves that one step to the side that already has the key. n8n calls
- * it with its existing `x-n8n-secret` header credential — no new secret, no new
+ * it with its existing `x-callback-secret` header credential — no new secret, no new
  * environment variable on either side.
  *
  * ── Auth ─────────────────────────────────────────────────────────────────────
- * `x-n8n-secret` = `N8N_CALLBACK_SECRET`, the same shared secret every other
+ * `x-callback-secret` = `N8N_CALLBACK_SECRET`, the same shared secret every other
  * `/api/internal/*` route uses (`ai-quota`, `ai-usage`, `orders`). Constant-time
  * comparison, and the route **fails shut** when the secret is unset: a missing
  * env var turning into an open door that hands out page access tokens would be
@@ -62,7 +62,7 @@ const bodySchema = z.object({
 const RATE_RULE: RateLimitRule = { limit: 600, windowMs: 60_000 };
 
 /** Same header as every other `/api/internal/*` route. */
-const SECRET_HEADER = "x-n8n-secret";
+const SECRET_HEADER = "x-callback-secret";
 
 export async function POST(req: Request) {
   // ── 1. Auth ────────────────────────────────────────────────────────────────

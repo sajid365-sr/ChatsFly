@@ -9,7 +9,7 @@ import { syncSessionToCrmContact } from "@/lib/services/crm-sync";
  * It supports setting `integrationId` so sessions are properly linked
  * to their source integration (Facebook, Instagram, WhatsApp, etc.).
  *
- * Required header: x-n8n-secret (matches N8N_CALLBACK_SECRET env var)
+ * Required header: x-callback-secret (matches N8N_CALLBACK_SECRET env var)
  *
  * Body:
  * {
@@ -28,7 +28,7 @@ export async function POST(
     const { chatbotId } = await params;
 
     // Verify the n8n secret to prevent unauthorized session writes
-    const secret = req.headers.get("x-n8n-secret");
+    const secret = req.headers.get("x-callback-secret");
     const expectedSecret = process.env.N8N_CALLBACK_SECRET;
 
     if (!expectedSecret || secret !== expectedSecret) {

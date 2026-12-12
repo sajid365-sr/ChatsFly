@@ -51,7 +51,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Server misconfigured" }, { status: 500 });
   }
 
-  const headerSecret = req.headers.get("x-n8n-secret");
+  const headerSecret = req.headers.get("x-callback-secret");
   if (!headerSecret || !timingSafeEqualString(headerSecret, expectedSecret)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

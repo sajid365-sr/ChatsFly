@@ -204,8 +204,8 @@ sticky.parameters.content = `Core AI Brain — billing via platform API (v7)
 
 ONE-TIME SETUP (n8n UI, no server access needed):
   Credentials → New → "Header Auth"
-    Name  : x-n8n-secret
-    Value : (Vercel project "chatsfly-ai"-এর N8N_CALLBACK_SECRET মান)
+    Name  : x-callback-secret
+    Value : (Coolify app environment-এর N8N_CALLBACK_SECRET মান)
   তারপর "Billing API" নোডের Credential ড্রপডাউনে
   credential-টা select করুন — খালি রাখলে নোড চলবে না।
 

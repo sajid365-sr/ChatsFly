@@ -21,7 +21,7 @@ import { chargeUsage, isUniqueViolation, recoverDuplicateCharge } from "@/lib/ai
  *    auth, body যাচাই আর HTTP উত্তর — যাতে দুই পথে নিয়ম আলাদা হয়ে না যায়।
  *
  * ── Auth ──────────────────────────────────────────────────────────────────────
- * হেডার: `x-n8n-secret` = `N8N_CALLBACK_SECRET` (রেপোর বাকি n8n endpoint-গুলোর মতোই)।
+ * হেডার: `x-callback-secret` = `N8N_CALLBACK_SECRET` (রেপোর বাকি n8n endpoint-গুলোর মতোই)।
  *
  * ── Request body ──────────────────────────────────────────────────────────────
  * {
@@ -74,7 +74,7 @@ export async function POST(req: Request) {
     console.error("[INTERNAL_AI_USAGE] N8N_CALLBACK_SECRET সেট করা নেই!");
     return NextResponse.json({ error: "Server misconfigured" }, { status: 500 });
   }
-  if (req.headers.get("x-n8n-secret") !== expectedSecret) {
+  if (req.headers.get("x-callback-secret") !== expectedSecret) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

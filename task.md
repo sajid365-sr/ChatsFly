@@ -113,7 +113,7 @@ Playground-এ প্ল্যাটফর্মের ব্যাকআপ আ
 1. **n8n থেকে `localhost:3000`-এ পৌঁছানো যায় না** — n8n চলে VPS-এ। টানেল লাগবে:
    `cloudflared tunnel --url http://localhost:3000`, তারপর Gate নোডের URL = টানেলের ঠিকানা।
 2. **অন্তত একটা সক্রিয় Rule লাগবে** — নইলে ইঞ্জিন কোনো row লেখেই না, Activity খালি থাকবে।
-3. `.env`-এর `AUTOMATION_INTERNAL_SECRET` = n8n Header Auth credential — হুবহু এক হতে হবে।
+3. `.env`-এর `N8N_AUTOMATION_GATEWAY_SECRET` = n8n Header Auth credential-এর value — হুবহু এক হতে হবে; header name `x-automation-gateway-secret`।
    (লোকাল `.env`-এ ভিন্ন মান থাকলে টানেলে ৪০১ আসবে।)
 4. ⚠️ **"AI উত্তর আসছে" দেখে গেট কাজ করছে মনে করবেন না।** গেটের `onError:
    continueRegularOutput` ৪০৪/টাইমআউট চুপচাপ গিলে ফেলে, আর AI আগের মতোই উত্তর দেয়।

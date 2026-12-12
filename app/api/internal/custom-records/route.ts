@@ -24,7 +24,7 @@ export async function POST(req: Request) {
     console.error("[INTERNAL_CUSTOM_RECORDS] N8N_CALLBACK_SECRET is not set — endpoint closed");
     return NextResponse.json({ error: "Server misconfigured" }, { status: 500 });
   }
-  if (!timingSafeEqualString(req.headers.get("x-n8n-secret"), expectedSecret)) {
+  if (!timingSafeEqualString(req.headers.get("x-callback-secret"), expectedSecret)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

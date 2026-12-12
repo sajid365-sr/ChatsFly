@@ -46,10 +46,24 @@ describe("POST /api/internal/orders/modify", () => {
     process.env.N8N_CALLBACK_SECRET = "test-secret-123";
   });
 
-  it("returns 401 when x-n8n-secret is missing or incorrect", async () => {
+  it("returns 401 when x-callback-secret is missing or incorrect", async () => {
     const req = new Request("http://localhost/api/internal/orders/modify", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chatbotId: "bot_123", sessionId: "sess_456" }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(401);
+  });
+
+  it("does not accept the old x-n8n-secret header", async () => {
+    const req = new Request("http://localhost/api/internal/orders/modify", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-n8n-secret": "test-secret-123",
+      },
       body: JSON.stringify({ chatbotId: "bot_123", sessionId: "sess_456" }),
     });
 
@@ -70,7 +84,7 @@ describe("POST /api/internal/orders/modify", () => {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-n8n-secret": "test-secret-123",
+        "x-callback-secret": "test-secret-123",
       },
       body: JSON.stringify({
         chatbotId: "bot_123",
@@ -126,7 +140,7 @@ describe("POST /api/internal/orders/modify", () => {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-n8n-secret": "test-secret-123",
+        "x-callback-secret": "test-secret-123",
       },
       body: JSON.stringify({
         chatbotId: "bot_123",

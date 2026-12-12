@@ -25,11 +25,11 @@ const isPublicRoute = createRouteMatcher([
   '/api/integrations/instagram/oauth/callback(.*)', // Instagram Login OAuth return (no Clerk on redirect)
   '/api/webhooks/n8n-instagram(.*)',  // n8n Instagram runtime status callbacks
   '/api/webhooks/n8n-callback(.*)',  // n8n calls this after sending reply
-  '/api/internal/(.*)',              // n8n → platform server-to-server (guarded by x-n8n-secret)
+  '/api/internal/(.*)',              // n8n → platform server-to-server (guarded by x-callback-secret)
   // n8n's `Automation Gate` node calls this, so there is never a Clerk session
   // on the request. Leaving it out would hand the call to `auth.protect()`,
   // which redirects to sign-in — and the gate would never reach the engine.
-  // Its security is the route's own `x-chatsfly-internal` shared-secret check
+  // Its security is the route's own `x-automation-gateway-secret` shared-secret check
   // (timingSafeEqual), same as `/api/internal/*`.
   '/api/automations/evaluate(.*)',
   // Scheduled cron routes authenticate themselves with CRON_SECRET.

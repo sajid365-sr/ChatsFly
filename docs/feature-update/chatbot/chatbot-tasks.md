@@ -27,7 +27,7 @@
 - [x] **Task 1.2.2** — `/app/api/chatbots/[chatbotId]/custom-schemas/[schemaId]/route.ts` — GET, PUT (ফিল্ড আপডেট), DELETE 🟦
 - [x] **Task 1.2.3** — `/app/api/chatbots/[chatbotId]/custom-records/route.ts` — GET (ফিল্টার, পেজিনেশন, স্কিমা-ভিত্তিক কুয়েরি) 🟦
 - [x] **Task 1.2.4** — `/app/api/chatbots/[chatbotId]/custom-records/[recordId]/route.ts` — PATCH (স্ট্যাটাস/নোট আপডেট), DELETE 🟦
-- [x] **Task 1.2.5** — `/app/api/internal/custom-records/route.ts` — n8n এবং AI Agent-এর জন্য সিকিউরড (`x-n8n-secret`) ডাটা ইনজেশন POST এন্ডপয়েন্ট 🟦
+- [x] **Task 1.2.5** — `/app/api/internal/custom-records/route.ts` — n8n এবং AI Agent-এর জন্য সিকিউরড (`x-callback-secret`) ডাটা ইনজেশন POST এন্ডপয়েন্ট 🟦
 
 > **Tracking Data (Phase 1):**  
 > • Models: `CustomTableSchema`, `CustomRecord` in `prisma/schema/merchant.prisma` (`@@schema("chatbot")`)  
@@ -70,7 +70,7 @@
 > **Tracking Data (Phase 3):**  
 > • Node: `Save Custom Data` (httpRequestTool, ID: `78b4a391-e412-4c8d-9a81-d419b45e8f23`)  
 > • Target URL: `https://chatsfly-ai.vercel.app/api/internal/custom-records`  
-> • Headers: `x-n8n-secret`, Auth: `httpHeaderAuth`  
+> • Headers: `x-callback-secret`, Auth: `httpHeaderAuth`
 > • Connection: Wired into `AI Agent` as an `ai_tool`.  
 > • Contract verified via Vitest workflow drift validation.
 
