@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import type { InstagramAccount } from "@/components/integrations/InstagramModal";
@@ -17,8 +17,10 @@ export function useInstagramIntegration(
   const [instagramUserToken, setInstagramUserToken] = useState<string | null>(null);
   const [isInstagramModalOpen, setIsInstagramModalOpen] = useState(false);
   const [loadingInstagramAccounts, setLoadingInstagramAccounts] = useState(false);
+  const activeChatbotIdRef = useRef(chatbotId);
 
-  const handleInstagramConnect = () => {
+  const handleInstagramConnect = (targetChatbotId = chatbotId) => {
+    activeChatbotIdRef.current = targetChatbotId;
     setSelectedInstagramAccountId(null);
     setInstagramUserToken(null);
     setInstagramAccounts([]);
@@ -27,16 +29,16 @@ export function useInstagramIntegration(
     setIsInstagramModalOpen(true);
   };
 
-  const handleInstagramOAuthConnect = () => {
-    if (!chatbotId) return;
-    window.location.href = `/api/chatbots/${encodeURIComponent(chatbotId)}/integrations/instagram/oauth/start`;
+  const handleInstagramOAuthConnect = (targetChatbotId = chatbotId) => {
+    if (!targetChatbotId) return;
+    window.location.href = `/api/chatbots/${encodeURIComponent(targetChatbotId)}/integrations/instagram/oauth/start`;
   };
 
-  const fetchInstagramAccounts = async (token: string) => {
+  const fetchInstagramAccounts = async (token: string, targetChatbotId = activeChatbotIdRef.current) => {
     setLoadingInstagramAccounts(true);
     setIsInstagramModalOpen(true);
     try {
-      const response = await fetch(`/api/chatbots/${chatbotId}/integrations/instagram/accounts`, {
+      const response = await fetch(`/api/chatbots/${targetChatbotId}/integrations/instagram/accounts`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userToken: token }),
@@ -73,7 +75,13 @@ export function useInstagramIntegration(
     }
   };
 
-  const handleInstagramFacebookConnect = () => {
+  const handleInstagramFacebookConnect = (targetChatbotId = activeChatbotIdRef.current) => {
+    activeChatbotIdRef.current = targetChatbotId;
+    setSelectedInstagramAccountId(null);
+    setInstagramAccounts([]);
+    setInstagramPagesWithoutIg([]);
+    setInstagramManagedPageCount(0);
+
     if (!businessLoginConfigId) {
       toast.error(
         "Instagram's Facebook Login for Business configuration is missing. Add its configuration ID to the ChatsFly app settings."
@@ -105,7 +113,7 @@ export function useInstagramIntegration(
       void (async () => {
         try {
           setInstagramUserToken(accessToken);
-          await fetchInstagramAccounts(accessToken);
+          await fetchInstagramAccounts(accessToken, targetChatbotId);
         } catch (error) {
           toast.error(error instanceof Error ? error.message : "Facebook Login for Business failed");
         }
@@ -127,7 +135,7 @@ export function useInstagramIntegration(
 
     setLoadingInstagramAccounts(true);
     try {
-      const response = await fetch(`/api/chatbots/${chatbotId}/integrations/instagram/connect`, {
+      const response = await fetch(`/api/chatbots/${activeChatbotIdRef.current}/integrations/instagram/connect`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

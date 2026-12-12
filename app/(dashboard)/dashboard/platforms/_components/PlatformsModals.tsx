@@ -3,7 +3,6 @@
 import {
     ConfigureChannelModal,
     type ChannelItem,
-    type ChatbotOption,
 } from "@/components/integrations/ConfigureChannelModal";
 import { FacebookModal } from "@/components/integrations/FacebookModal";
 import {
@@ -20,8 +19,7 @@ interface ConfigureModalProps {
     isOpen: boolean;
     onClose: () => void;
     channel: ChannelItem | null;
-    chatbots: ChatbotOption[];
-    onUpdateChannel: (updated: ChannelItem) => void;
+    onReconnect: (channel: ChannelItem) => void;
 }
 
 // ── Facebook Modal props ──────────────────────────────────────────────────────
@@ -86,8 +84,7 @@ export function PlatformsModals({
                 isOpen={configure.isOpen}
                 onClose={configure.onClose}
                 channel={configure.channel}
-                chatbots={configure.chatbots}
-                onUpdateChannel={configure.onUpdateChannel}
+                onReconnect={configure.onReconnect}
             />
 
             {/* Facebook Connect Modal */}

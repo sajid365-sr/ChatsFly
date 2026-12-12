@@ -76,6 +76,7 @@ export default function GlobalPlatformsPage() {
   const [isConfigModalOpen, setIsConfigModalOpen] = useState<boolean>(false);
   const [channelToRemove, setChannelToRemove] = useState<ChannelItem | null>(null);
   const [removingChannel, setRemovingChannel] = useState(false);
+  const [whatsappReconnectBotId, setWhatsappReconnectBotId] = useState<string | null>(null);
 
   // Connect New Channel dropdown state
   const [isConnectDropdownOpen, setIsConnectDropdownOpen] = useState<boolean>(false);
@@ -253,6 +254,7 @@ export default function GlobalPlatformsPage() {
       toast.error(t("selectAgentFirst", "Please select an AI Agent to attach this channel to."));
       return;
     }
+    setWhatsappReconnectBotId(null);
     setIsConnectDropdownOpen(false);
 
     if (platform === "facebook") {
@@ -283,6 +285,29 @@ export default function GlobalPlatformsPage() {
         toast.error(t("connectFailed", "Failed to connect the channel. Please try again."));
       }
     })();
+  };
+
+  const handleReconnectChannel = (channel: ChannelItem) => {
+    setIsConfigModalOpen(false);
+
+    if (channel.platform === "facebook" || channel.platform === "n8n_facebook") {
+      handleFacebookConnect(channel.platform, channel.chatbotId);
+      return;
+    }
+
+    if (channel.platform === "instagram") {
+      if (channel.config.connectionSource === "instagram_login") {
+        handleInstagramOAuthConnect(channel.chatbotId);
+      } else {
+        handleInstagramFacebookConnect(channel.chatbotId);
+      }
+      return;
+    }
+
+    if (channel.platform === "whatsapp") {
+      setWhatsappReconnectBotId(channel.chatbotId);
+      setIsWaModalOpen(true);
+    }
   };
 
   useEffect(() => {
@@ -341,20 +366,9 @@ export default function GlobalPlatformsPage() {
     }
   };
 
-  // ── Modal Update Handler ─────────────────────────────────────────────────
-  const handleUpdateChannelFromModal = (updatedChannel: ChannelItem) => {
-    setIntegrations((prev) =>
-      prev.map((item) =>
-        item.integrationId === updatedChannel.integrationId || item.id === updatedChannel.id
-          ? updatedChannel
-          : item
-      )
-    );
-  };
-
-  // ── Filtered Integrations (only show connected channels) ─────────────────
+  // Keep failed channels visible so merchants can open settings and reconnect.
   const filteredIntegrations = integrations.filter((item) => {
-    if (!item.connected) return false;
+    if (!item.connected && item.status !== "error") return false;
     const matchesBot = item.chatbotId === activeBotFilter;
     const matchesSearch =
       searchQuery.trim() === "" ||
@@ -431,8 +445,7 @@ export default function GlobalPlatformsPage() {
           isOpen: isConfigModalOpen,
           onClose: () => setIsConfigModalOpen(false),
           channel: configuringChannel,
-          chatbots,
-          onUpdateChannel: handleUpdateChannelFromModal,
+          onReconnect: handleReconnectChannel,
         }}
         facebook={{
           open: isFbModalOpen,
@@ -448,13 +461,16 @@ export default function GlobalPlatformsPage() {
         }}
         whatsapp={{
           open: isWaModalOpen,
-          onOpenChange: setIsWaModalOpen,
+          onOpenChange: (open) => {
+            setIsWaModalOpen(open);
+            if (!open) setWhatsappReconnectBotId(null);
+          },
           loading: waLoading,
           embeddedAvailable: Boolean(metaAppId && whatsappConfigId),
           form: waForm,
           onFormChange: setWaForm,
-          onEmbeddedConnect: startWhatsAppEmbeddedSignup,
-          onManualConnect: connectWhatsApp,
+          onEmbeddedConnect: () => startWhatsAppEmbeddedSignup(whatsappReconnectBotId ?? undefined),
+          onManualConnect: () => connectWhatsApp(whatsappReconnectBotId ?? undefined),
         }}
         instagram={{
           open: isInstagramModalOpen,

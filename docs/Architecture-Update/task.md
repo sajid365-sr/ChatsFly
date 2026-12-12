@@ -612,9 +612,7 @@ Encryption at rest token লুকায় **ডাটাবেসে**। ক�
 
 > নতুন একটি credential field যোগ হলে সেটি **default-এ client-এ যায় না**। Deny-list হলে কেউ নাম যোগ করতে ভুল করলে সেটি চুপচাপ ফাঁস হত — আর ঠিক এই ধরনের নীরব ব্যর্থতা এড়াতেই allow-list বেছে নেওয়া হয়েছে।
 
-`SAFE_CONFIG_KEYS`-এ থাকে শুধু display/identity field এবং UI-এর প্রয়োজনীয় setting।
-
-⚠️ `muteAiOnHandover`, `directMessagingAiEnabled`, `tokenStatus` ইচ্ছাকৃতভাবে তালিকায় রাখা হয়েছে। কারণ [`ConfigureChannelModal.tsx`](../../components/integrations/ConfigureChannelModal.tsx) এগুলো পড়ে **আবার লিখেও দেয়** — তালিকা থেকে বাদ দিলে modal নিজের default ধরে নিত এবং পরের Save-এ merchant-এর আসল setting মুছে যেত। অর্থাৎ whitelist করার আগে UI-এর প্রতিটি `config.*` read grep করে দেখা হয়েছে।
+`SAFE_CONFIG_KEYS`-এ display/identity field এবং API consumer-দের প্রয়োজনীয় non-secret settings থাকে। [`ConfigureChannelModal.tsx`](../../components/integrations/ConfigureChannelModal.tsx) শুধু provider-reported token expiry দেখায়; config লিখে না। Reconnect করলে platform-এর বিদ্যমান connect flow নতুন credential সেভ করার আগে প্রয়োজনীয় message subscription আবার চালায়।
 
 `n8nWebhookUrl` বাদ দেওয়া হয়েছে — এটি credential নয়, কিন্তু internal infrastructure path; browser-এর এটি জানার দরকার নেই।
 
