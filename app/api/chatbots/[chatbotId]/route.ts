@@ -99,14 +99,6 @@ export async function PUT(
 
     const body = await req.json();
     const { name, model, provider, temperature, topP, maxTokens, systemPrompt, avatarBase64, status, chatbotMode, promptMode, wizardData, rawPrompt, compiledPrompt, humanDelayConfig, customBusinessZoneTitle } = body;
-    const shouldStoreSimpleTier = promptMode === "simple" && SIMPLE_TIER_KEYS.has(model);
-    const normalizedModel =
-      model || provider
-        ? shouldStoreSimpleTier
-          ? null
-          : await normalizeChatModel(provider, model)
-        : null;
-
     // ── Plan gate ────────────────────────────────────────────────────────────
     // ⚠️ কেবল মডেল **বদলালে** যাচাই — নাম বদলানো বা prompt সেভ করার সময় নয়।
     //    নাহলে plan downgrade-এর পর পুরনো করে রাখা একটা chatbot-এর নাম বদলাতে
@@ -117,6 +109,7 @@ export async function PUT(
     //    ⚠️ শর্তে `promptMode`-ও আছে, কেবল `model || provider` নয়। নাহলে
     //    `{ promptMode: "pro" }` একা পাঠিয়ে দিলেই গার্ডটা পুরো বাদ পড়ত —
     //    অর্থাৎ সেভ বাটনে চাপ না দিয়েও কেউ plan-এর বেড়া টপকাতে পারতেন।
+    let resolvedModelId: string | undefined;
     if (model || provider || promptMode) {
       const user = await db.user.findUnique({
         where: { userId },
@@ -136,6 +129,9 @@ export async function PUT(
       );
       const denied = toDeniedResponse(planResolution);
       if (denied) return denied;
+      if (model || provider) {
+        resolvedModelId = planResolution.config.modelId;
+      }
 
       // Staff-only models are hidden from the merchant catalogue, but a direct
       // API call could still name one. Enforce at the write boundary.
@@ -188,12 +184,10 @@ export async function PUT(
       where: { chatbotId, userId },
       data: {
         ...(name && { name }),
-        ...(normalizedModel && {
-          model: normalizedModel.openRouterModel,
-          provider: normalizedModel.provider,
-        }),
-        ...(shouldStoreSimpleTier && {
-          model,
+        ...(resolvedModelId && {
+          // Store the concrete OpenRouter identifier, never the UI tier alias.
+          // n8n reads this column directly for inbox messages.
+          model: resolvedModelId,
           provider: provider || "openrouter",
         }),
         ...(temperature !== undefined && { temperature }),

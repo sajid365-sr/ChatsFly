@@ -161,14 +161,8 @@ export const ChatSettings = ({ bot, userPlan = "starter", onBotChange, onModelSe
   const selectedModel = models.find((m) => getModelKey(m) === currentModelKey);
 
   // ─── Which quality tier is in effect? ──────────────────────────────────────
-  // A bot stores one of two shapes, and both must light up the same card:
-  //   • Simple mode      → the tier key itself ("fast" | "smart" | "genius"),
-  //                        which is what the tier cards write and what the API
-  //                        persists for this mode.
-  //   • Pro mode / legacy → a concrete OpenRouter model id, matched against
-  //                        whatever each tier currently resolves to.
-  // Without the second branch a bot created with an explicit model reads as
-  // "nothing selected", which looks like the setup was lost.
+  // Stored model IDs select a tier when they match its current preset. Legacy
+  // tier aliases are also recognized so existing bots remain editable.
   const TIER_KEYS: UiTierKey[] = ["fast", "smart", "genius"];
   const activeTierKey: UiTierKey | null =
     TIER_KEYS.find((key) => key === bot.model) ??
@@ -198,10 +192,7 @@ export const ChatSettings = ({ bot, userPlan = "starter", onBotChange, onModelSe
       descKey: "chat_test.config.quality.fastDesc",
       description: "Quick & affordable — for general Q&A",
       credits: tiers.fast.effectiveCredits,
-      // `tier|` is the prefix `handleModelSelect` understands: it stores the key
-      // rather than a model id, so admin can repoint the tier later without
-      // this bot being pinned to whatever model happened to be Fast today.
-      modelKey: "tier|fast",
+      modelKey: `openrouter|${tiers.fast.modelId}`,
       modelId: tiers.fast.modelId,
       activeColor: "bg-success/10 border-success ring-1 ring-success/30 shadow-lg shadow-success/20",
       hoverColor: "hover:border-success/50",
@@ -213,7 +204,7 @@ export const ChatSettings = ({ bot, userPlan = "starter", onBotChange, onModelSe
       descKey: "chat_test.config.quality.smartDesc",
       description: "Intelligent & precise — ideal for most tasks",
       credits: tiers.smart.effectiveCredits,
-      modelKey: "tier|smart",
+      modelKey: `openrouter|${tiers.smart.modelId}`,
       modelId: tiers.smart.modelId,
       activeColor: "bg-info/10 border-info ring-1 ring-info/30 shadow-lg shadow-info/20",
       hoverColor: "hover:border-info/50",
@@ -225,7 +216,7 @@ export const ChatSettings = ({ bot, userPlan = "starter", onBotChange, onModelSe
       descKey: "chat_test.config.quality.geniusDesc",
       description: "Highest intelligence — for complex problem solving",
       credits: tiers.genius.effectiveCredits,
-      modelKey: "tier|genius",
+      modelKey: `openrouter|${tiers.genius.modelId}`,
       modelId: tiers.genius.modelId,
       activeColor: "bg-primary/10 border-primary ring-1 ring-primary/30 shadow-lg shadow-primary/20",
       hoverColor: "hover:border-primary/50",

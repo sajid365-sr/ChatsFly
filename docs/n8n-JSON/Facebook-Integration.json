@@ -755,8 +755,8 @@
       ],
       "credentials": {
         "httpHeaderAuth": {
-          "id": "EeIIfDudFwWMm6cV",
-          "name": "ChatsFly Automation Gate"
+          "id": "SMRPtFZLE6imhqQV",
+          "name": "Callback Secret"
         }
       }
     },
@@ -1176,7 +1176,7 @@
     "binaryMode": "separate",
     "availableInMCP": true
   },
-  "versionId": "196d4941-ebf9-4468-92e3-682d0a95896f",
+  "versionId": "e6ed1618-f992-4c08-a259-f1e52df9675a",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "a3dad0386a06cfe96bd97e23eccfa4fa3a908a0e24c84937245798268e35bbe5"

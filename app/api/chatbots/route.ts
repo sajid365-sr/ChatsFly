@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { getAndSyncUser } from "@/lib/core/auth";
-import { DEFAULT_CHAT_MODEL, normalizeChatModel, resolveModelForPlan, isInternalOnlyModelId } from "@/lib/ai/chat-models";
+import { DEFAULT_CHAT_MODEL, resolveModelForPlan, isInternalOnlyModelId } from "@/lib/ai/chat-models";
 import { toDeniedResponse } from "@/lib/ai/plan-model-access";
 import { canUseInternalModels } from "@/lib/core/internal-access";
 import type { Region } from "@/lib/core/region";
@@ -10,8 +10,6 @@ import { getActiveWorkspace } from "@/lib/core/workspace-server";
 import { compilePrompt } from "@/lib/ai/prompt-assembler";
 import { buildPublicIntegrationConfig } from "@/lib/domain/integration-config";
 import { ensureBusinessTableSchemas } from "@/lib/domain/business-zone";
-
-const SIMPLE_TIER_KEYS = new Set(["fast", "smart", "genius"]);
 
 export async function GET() {
   try {
@@ -81,9 +79,6 @@ export async function POST(req: Request) {
       rawPrompt,
       promptMode = "simple",
     } = body;
-    const shouldStoreSimpleTier = promptMode === "simple" && SIMPLE_TIER_KEYS.has(model);
-    const selectedModel = shouldStoreSimpleTier ? null : await normalizeChatModel(provider, model);
-
     if (!name) {
       return NextResponse.json({ error: "Name is required" }, { status: 400 });
     }
@@ -156,8 +151,10 @@ export async function POST(req: Request) {
         userId: user.userId,
         workspaceId: workspace.workspaceId,
         name,
-        model: shouldStoreSimpleTier ? model : selectedModel!.openRouterModel,
-        provider: shouldStoreSimpleTier ? provider || "openrouter" : selectedModel!.provider,
+        // Store the concrete OpenRouter identifier, never the UI tier alias.
+        // n8n reads this column directly for inbox messages.
+        model: planResolution.config.modelId,
+        provider: provider || DEFAULT_CHAT_MODEL.provider,
         avatarColor: randomColor,
         chatbotMode: defaultMode,
         agentRole: "customer_support",

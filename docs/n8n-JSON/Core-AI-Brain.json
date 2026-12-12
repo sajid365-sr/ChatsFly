@@ -17,7 +17,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT c.\"chatbotId\", c.\"userId\", c.\"workspaceId\", c.\"model\", c.\"systemPrompt\", c.\"agentRole\", c.\"agentInstructions\", business.\"name\" AS \"workspaceName\", business.\"businessProfile\", COALESCE(w.\"corePrompt\", '') AS \"workspaceCorePrompt\", w.\"rulesJson\" AS \"workspaceRulesJson\", COALESCE((SELECT json_agg(json_build_object('id', offer.\"id\", 'code', offer.\"code\", 'title', offer.\"title\", 'type', offer.\"type\", 'value', offer.\"value\", 'minOrder', offer.\"minOrder\", 'startsAt', offer.\"startsAt\", 'expiresAt', offer.\"expiresAt\")) FROM \"ecommerce\".\"MerchantCoupon\" offer WHERE offer.\"workspaceId\" = c.\"workspaceId\" AND offer.\"active\" = true AND (offer.\"startsAt\" IS NULL OR offer.\"startsAt\" <= NOW()) AND (offer.\"expiresAt\" IS NULL OR offer.\"expiresAt\" >= NOW())), '[]'::json) AS \"activeOffers\", c.\"temperature\", c.\"maxTokens\", c.\"chatbotMode\", u.\"plan\", u.\"creditsBalance\", ec.\"productSheetUrl\", ec.\"productSheetName\" FROM \"chatbot\".\"Chatbot\" c JOIN \"app_auth\".\"User\" u ON c.\"userId\" = u.\"userId\" LEFT JOIN \"app_auth\".\"Workspace\" business ON business.\"workspaceId\" = c.\"workspaceId\" LEFT JOIN \"app_auth\".\"WorkspaceAISettings\" w ON w.\"workspaceId\" = c.\"workspaceId\" LEFT JOIN LATERAL (\n  SELECT config.\"productSheetUrl\", config.\"productSheetName\"\n  FROM \"ecommerce\".\"EcommerceConfig\" config\n  WHERE config.\"workspaceId\" = c.\"workspaceId\"\n     OR (config.\"workspaceId\" IS NULL AND config.\"chatbotId\" = c.\"chatbotId\")\n  ORDER BY CASE WHEN config.\"workspaceId\" = c.\"workspaceId\" THEN 0 ELSE 1 END, config.\"createdAt\" ASC\n  LIMIT 1\n) ec ON TRUE WHERE c.\"chatbotId\" = '{{ $('When Called by Platform').first().json.chatbotId }}' LIMIT 1;",
+        "query": "SELECT c.\"chatbotId\", c.\"userId\", c.\"workspaceId\", CASE c.\"model\" WHEN 'fast' THEN COALESCE(NULLIF(ai_settings.\"value\" #>> '{quickSetup,fastModel}', ''), 'google/gemini-2.5-flash-lite') WHEN 'smart' THEN COALESCE(NULLIF(ai_settings.\"value\" #>> '{quickSetup,smartModel}', ''), 'openai/gpt-4o-mini') WHEN 'genius' THEN COALESCE(NULLIF(ai_settings.\"value\" #>> '{quickSetup,geniusModel}', ''), 'openai/gpt-4o') ELSE c.\"model\" END AS \"model\", c.\"systemPrompt\", c.\"agentRole\", c.\"agentInstructions\", business.\"name\" AS \"workspaceName\", business.\"businessProfile\", COALESCE(w.\"corePrompt\", '') AS \"workspaceCorePrompt\", w.\"rulesJson\" AS \"workspaceRulesJson\", COALESCE((SELECT json_agg(json_build_object('id', offer.\"id\", 'code', offer.\"code\", 'title', offer.\"title\", 'type', offer.\"type\", 'value', offer.\"value\", 'minOrder', offer.\"minOrder\", 'startsAt', offer.\"startsAt\", 'expiresAt', offer.\"expiresAt\")) FROM \"ecommerce\".\"MerchantCoupon\" offer WHERE offer.\"workspaceId\" = c.\"workspaceId\" AND offer.\"active\" = true AND (offer.\"startsAt\" IS NULL OR offer.\"startsAt\" <= NOW()) AND (offer.\"expiresAt\" IS NULL OR offer.\"expiresAt\" >= NOW())), '[]'::json) AS \"activeOffers\", c.\"temperature\", c.\"maxTokens\", c.\"chatbotMode\", u.\"plan\", u.\"creditsBalance\", ec.\"productSheetUrl\", ec.\"productSheetName\" FROM \"chatbot\".\"Chatbot\" c JOIN \"app_auth\".\"User\" u ON c.\"userId\" = u.\"userId\" LEFT JOIN \"app_auth\".\"Workspace\" business ON business.\"workspaceId\" = c.\"workspaceId\" LEFT JOIN \"app_auth\".\"WorkspaceAISettings\" w ON w.\"workspaceId\" = c.\"workspaceId\" LEFT JOIN \"admin\".\"PlatformSetting\" ai_settings ON ai_settings.\"key\" = 'ai_credit_rules' LEFT JOIN LATERAL (\n  SELECT config.\"productSheetUrl\", config.\"productSheetName\"\n  FROM \"ecommerce\".\"EcommerceConfig\" config\n  WHERE config.\"workspaceId\" = c.\"workspaceId\"\n     OR (config.\"workspaceId\" IS NULL AND config.\"chatbotId\" = c.\"chatbotId\")\n  ORDER BY CASE WHEN config.\"workspaceId\" = c.\"workspaceId\" THEN 0 ELSE 1 END, config.\"createdAt\" ASC\n  LIMIT 1\n) ec ON TRUE WHERE c.\"chatbotId\" = '{{ $('When Called by Platform').first().json.chatbotId }}' LIMIT 1;",
         "options": {}
       },
       "id": "f0607b4f-09d0-4106-b88e-34a833137506",
@@ -246,7 +246,7 @@
       "credentials": {
         "httpHeaderAuth": {
           "id": "EeIIfDudFwWMm6cV",
-          "name": "ChatsFly Automation Gate"
+          "name": "Automation Gateway Secret"
         }
       },
       "onError": "continueErrorOutput"
@@ -329,7 +329,7 @@
       "credentials": {
         "httpHeaderAuth": {
           "id": "EeIIfDudFwWMm6cV",
-          "name": "ChatsFly Automation Gate"
+          "name": "Automation Gateway Secret"
         }
       },
       "onError": "continueErrorOutput"
@@ -401,8 +401,8 @@
       ],
       "credentials": {
         "httpHeaderAuth": {
-          "id": "EeIIfDudFwWMm6cV",
-          "name": "ChatsFly Automation Gate"
+          "id": "evIOF51ypkMBZbGj",
+          "name": "Gemini API Key"
         }
       }
     },
@@ -545,7 +545,7 @@
       "parameters": {
         "toolDescription": "Create a confirmed customer order. Call ONLY after the customer confirms the items, quantity, customer name, phone, full delivery address, delivery fee, and grand total. delivery_fee must come from verified business delivery rules or the amount already quoted and confirmed in this conversation; never guess it. total_amount must equal the product subtotal plus delivery_fee. The response tells you whether the order was created; if it was not, read the reason and ask the customer for what is missing or needs reconfirmation.",
         "method": "POST",
-        "url": "https://chatsfly-ai.vercel.app/api/internal/orders",
+        "url": "https://chatsfly.com/api/internal/orders",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
@@ -565,8 +565,8 @@
       ],
       "credentials": {
         "httpHeaderAuth": {
-          "id": "EeIIfDudFwWMm6cV",
-          "name": "ChatsFly Automation Gate"
+          "id": "SMRPtFZLE6imhqQV",
+          "name": "Callback Secret"
         }
       },
       "onError": "continueRegularOutput",
@@ -744,7 +744,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://chatsfly-ai.vercel.app/api/internal/ai-usage",
+        "url": "https://chatsfly.com/api/internal/ai-usage",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
@@ -765,8 +765,8 @@
       "alwaysOutputData": true,
       "credentials": {
         "httpHeaderAuth": {
-          "id": "EeIIfDudFwWMm6cV",
-          "name": "ChatsFly Automation Gate"
+          "id": "SMRPtFZLE6imhqQV",
+          "name": "Callback Secret"
         }
       },
       "onError": "continueRegularOutput"
@@ -1306,7 +1306,7 @@
       "parameters": {
         "toolDescription": "Save customer intake form data, bookings, reservations, inquiries, or custom form submissions. Call ONLY after confirming the required details with the customer.",
         "method": "POST",
-        "url": "https://chatsfly-ai.vercel.app/api/internal/custom-records",
+        "url": "https://chatsfly.com/api/internal/custom-records",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
@@ -1326,8 +1326,8 @@
       ],
       "credentials": {
         "httpHeaderAuth": {
-          "id": "EeIIfDudFwWMm6cV",
-          "name": "ChatsFly Automation Gate"
+          "id": "SMRPtFZLE6imhqQV",
+          "name": "Callback Secret"
         }
       },
       "onError": "continueRegularOutput",
@@ -1337,7 +1337,7 @@
       "parameters": {
         "toolDescription": "Look up the status of one existing order. Call only after the customer gives BOTH the order ID and the phone number used at checkout. If either is missing, ask the customer for it first. The server checks the phone against the saved order before returning any details.",
         "method": "POST",
-        "url": "https://chatsfly-ai.vercel.app/api/internal/orders/lookup",
+        "url": "https://chatsfly.com/api/internal/orders/lookup",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
@@ -1357,8 +1357,8 @@
       ],
       "credentials": {
         "httpHeaderAuth": {
-          "id": "EeIIfDudFwWMm6cV",
-          "name": "ChatsFly Automation Gate"
+          "id": "SMRPtFZLE6imhqQV",
+          "name": "Callback Secret"
         }
       },
       "onError": "continueRegularOutput",
@@ -1389,7 +1389,7 @@
       "credentials": {
         "httpHeaderAuth": {
           "id": "EeIIfDudFwWMm6cV",
-          "name": "ChatsFly Automation Gate"
+          "name": "Automation Gateway Secret"
         }
       },
       "onError": "continueRegularOutput",
@@ -2040,7 +2040,7 @@
     "binaryMode": "separate",
     "availableInMCP": true
   },
-  "versionId": "c72e5701-234c-4982-8f0a-bc151d8c764b",
+  "versionId": "b1eae4d2-9552-49c6-bde4-39521344cf61",
   "meta": {
     "templateCredsSetupCompleted": true,
     "aiBuilderAssisted": true,

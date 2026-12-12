@@ -82,7 +82,7 @@ interface BotContextValue {
   saveSettings: () => Promise<void>;
   /** একটা ফিল্ড বদলায় — `ChatSettings`-এর `onBotChange(key, value)` সোজা এখানে। */
   patchBot: (key: string, value: unknown) => void;
-  /** মডেল কার্ড/সারির কী → `provider` + `model`। `tier|fast` মানে preset। */
+  /** মডেল কার্ড/সারির কী → `provider` + concrete `model` ID। */
   selectModel: (key: string) => void;
 }
 
@@ -242,12 +242,6 @@ export function BotProvider({ children }: { children: ReactNode }) {
 
   const selectModel = useCallback(
     (key: string) => {
-      if (key.startsWith("tier|")) {
-        const [, tier] = key.split("|");
-        patchBot("provider", "openrouter");
-        patchBot("model", tier);
-        return;
-      }
       const [provider, model] = key.split("|");
       patchBot("provider", provider);
       patchBot("model", model);

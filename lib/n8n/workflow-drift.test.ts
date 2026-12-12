@@ -144,6 +144,19 @@ describe("each adapter declares the channel it is", () => {
 });
 
 describe("the brain call", () => {
+  it("resolves legacy Fast/Smart/Genius database aliases to configured model IDs", () => {
+    const workflow = loadWorkflow("Core-AI-Brain.json");
+    const query = String(workflow.nodes.find((node) => node.name === "Fetch Bot Config")?.parameters?.query);
+
+    expect(query).toContain(`WHEN 'fast' THEN`);
+    expect(query).toContain(`'{quickSetup,fastModel}'`);
+    expect(query).toContain(`WHEN 'smart' THEN`);
+    expect(query).toContain(`'{quickSetup,smartModel}'`);
+    expect(query).toContain(`WHEN 'genius' THEN`);
+    expect(query).toContain(`'{quickSetup,geniusModel}'`);
+    expect(query).toContain(`"admin"."PlatformSetting"`);
+  });
+
   it("passes the resolved playground model through to Core-AI-Brain", () => {
     const workflow = loadWorkflow("Web-Playground-Integration.json");
     const normalize = workflow.nodes.find((node) => node.name === "Validate & Normalize Payload");
