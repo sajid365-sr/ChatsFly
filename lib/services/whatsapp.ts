@@ -148,6 +148,15 @@ export async function subscribeWhatsAppBusinessAccount(wabaId: string, accessTok
   );
 }
 
+export async function unsubscribeWhatsAppBusinessAccount(wabaId: string, accessToken: string) {
+  const params = new URLSearchParams({ access_token: accessToken });
+
+  return fetchWhatsAppJson<{ success?: boolean }>(
+    `${WHATSAPP_GRAPH_BASE_URL}/${encodeURIComponent(wabaId)}/subscribed_apps?${params.toString()}`,
+    { method: "DELETE" }
+  );
+}
+
 export async function validateWhatsAppCloudCredentials(options: {
   accessToken: string;
   phoneNumberId: string;

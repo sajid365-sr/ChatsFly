@@ -285,6 +285,15 @@ export async function subscribeInstagramLoginAccountToApp(accountId: string, acc
   );
 }
 
+export async function unsubscribeInstagramLoginAccountFromApp(accountId: string, accessToken: string) {
+  const params = new URLSearchParams({ access_token: accessToken });
+
+  return fetchInstagramLoginJson<{ success?: boolean }>(
+    `${INSTAGRAM_LOGIN_GRAPH_BASE_URL}/${encodeURIComponent(accountId)}/subscribed_apps?${params.toString()}`,
+    { method: "DELETE" }
+  );
+}
+
 export function buildInstagramLoginIntegrationConfig(options: {
   profile: InstagramLoginProfile;
   longLivedToken: InstagramLongLivedToken;
@@ -463,6 +472,15 @@ export async function subscribeInstagramPageToApp(pageId: string, pageAccessToke
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }
+  );
+}
+
+export async function unsubscribeInstagramPageFromApp(pageId: string, pageAccessToken: string) {
+  const params = new URLSearchParams({ access_token: pageAccessToken });
+
+  return fetchInstagramJson<{ success?: boolean }>(
+    `${INSTAGRAM_GRAPH_BASE_URL}/${encodeURIComponent(pageId)}/subscribed_apps?${params.toString()}`,
+    { method: "DELETE" }
   );
 }
 

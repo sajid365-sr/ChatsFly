@@ -45,9 +45,9 @@ export async function register() {
  * Report the state of the credential encryption key.
  *
  * The fingerprint is logged only in production and only when the key is valid:
- * it is a truncated SHA-256 of the key, so it is safe to log, and it is the
- * fastest way to answer "is n8n using the same key as the app?" when a channel
- * starts returning decryption errors. The key itself is never logged.
+ * it is a truncated SHA-256 of the key, so it is safe to log and helps identify
+ * which key the app loaded when stored integration credentials fail to decrypt.
+ * The key itself is never logged.
  */
 async function auditIntegrationEncryptionKey() {
   const isProduction = process.env.NODE_ENV === "production";
@@ -74,7 +74,7 @@ async function auditIntegrationEncryptionKey() {
   if (isProduction) {
     console.log(
       `[env-audit] ${ENCRYPTION_KEY_ENV} loaded (fingerprint ${await encryptionKeyFingerprint(key)}). ` +
-        `The n8n decrypt step must use a key with the same fingerprint.`
+        `The app uses this key to decrypt stored integration credentials.`
     );
   }
 }

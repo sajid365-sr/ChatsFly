@@ -9,14 +9,14 @@ import { getPlatformIcon } from "./getPlatformIcon";
 interface ChannelCardProps {
     item: ChannelItem;
     onConfigure: (item: ChannelItem) => void;
-    onDisconnect: (item: ChannelItem) => void;
+    onRemove: (item: ChannelItem) => void;
 }
 
 /**
  * A single connected channel card showing the platform icon,
- * account name, status badge, and action buttons (Configure / Disconnect).
+ * account name, status badge, and action buttons (Configure / Remove).
  */
-export function ChannelCard({ item, onConfigure, onDisconnect }: ChannelCardProps) {
+export function ChannelCard({ item, onConfigure, onRemove }: ChannelCardProps) {
     const { t } = useTranslation("integrations");
     const platformDetails = getPlatformIcon(item.platform);
     const Icon = platformDetails.icon;
@@ -86,9 +86,10 @@ export function ChannelCard({ item, onConfigure, onDisconnect }: ChannelCardProp
                     </button>
                     <button
                         type="button"
-                        onClick={() => onDisconnect(item)}
+                        onClick={() => onRemove(item)}
                         className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 border border-border/60 rounded-lg transition-colors cursor-pointer"
-                        title="Disconnect channel"
+                        aria-label={t("removeConfirm.open", { name: item.accountName, defaultValue: "Remove {{name}} integration" })}
+                        title={t("removeConfirm.open", { name: item.accountName, defaultValue: "Remove {{name}} integration" })}
                     >
                         <Trash2 className="w-3.5 h-3.5" />
                     </button>

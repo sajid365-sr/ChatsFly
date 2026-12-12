@@ -133,7 +133,7 @@ export function isEncryptedSecret(value: unknown): value is string {
 
 /**
  * Encrypt a single secret. The result is safe to store in a `Json` column and is
- * what the n8n decrypt step expects.
+ * decrypted by the app's integration-config database extension when read.
  */
 export function encryptSecret(plaintext: string): string {
   const key = readEncryptionKey();

@@ -9,7 +9,7 @@ interface ChannelGridProps {
     filteredIntegrations: ChannelItem[];
     searchQuery: string;
     onConfigure: (item: ChannelItem) => void;
-    onDisconnect: (item: ChannelItem) => void;
+    onRemove: (item: ChannelItem) => void;
 }
 
 /**
@@ -21,7 +21,7 @@ export function ChannelGrid({
     filteredIntegrations,
     searchQuery,
     onConfigure,
-    onDisconnect,
+    onRemove,
 }: ChannelGridProps) {
     // Loading skeleton state
     if (loading) {
@@ -60,7 +60,7 @@ export function ChannelGrid({
                     key={item.integrationId || item.id}
                     item={item}
                     onConfigure={onConfigure}
-                    onDisconnect={onDisconnect}
+                    onRemove={onRemove}
                 />
             ))}
         </div>
