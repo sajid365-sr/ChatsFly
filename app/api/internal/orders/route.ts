@@ -19,7 +19,7 @@ import { resolveDeliveryFee, WorkspaceDeliveryPolicySchema } from "@/lib/domain/
 /**
  * POST /api/internal/orders — the only path that writes an `Order`.
  *
- * Called by n8n's `Create Order` tool through the shared `x-n8n-secret` header
+ * Called by n8n's `Create Order` tool through the shared `x-callback-secret` header
  * (`/api/internal/*` is Clerk-exempt in `proxy.ts` for exactly this).
  *
  * Before this endpoint existed, the tool ran its own `INSERT` with the model's
@@ -62,7 +62,7 @@ export async function POST(req: Request) {
     console.error("[INTERNAL_ORDERS] N8N_CALLBACK_SECRET is not set — endpoint closed");
     return NextResponse.json({ error: "Server misconfigured" }, { status: 500 });
   }
-  if (!timingSafeEqualString(req.headers.get("x-n8n-secret"), expectedSecret)) {
+  if (!timingSafeEqualString(req.headers.get("x-callback-secret"), expectedSecret)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

@@ -54,7 +54,7 @@ import { QUOTA_REPLY_TEXT, failOpenAnswer, resolveQuotaAnswer, type QuotaAnswer 
  *        caught separately below for exactly that reason.
  */
 
-const INTERNAL_HEADER = "x-chatsfly-internal";
+const GATEWAY_HEADER = "x-automation-gateway-secret";
 
 /**
  * The engine's "nothing to do" verdict — the shape n8n has always received.
@@ -200,14 +200,14 @@ function continueResponse(quota: QuotaAnswer) {
 // ── Auth ──────────────────────────────────────────────────────────────────────
 
 function isAuthorized(req: Request): boolean {
-  const expected = process.env.AUTOMATION_INTERNAL_SECRET;
+  const expected = process.env.N8N_AUTOMATION_GATEWAY_SECRET;
   if (!expected) {
     // With no secret configured the endpoint stays shut rather than open: an
     // unauthenticated endpoint that can send messages on a merchant's behalf is
     // worse than an automation that does not run.
-    console.error("[AUTOMATIONS_EVALUATE] AUTOMATION_INTERNAL_SECRET is not set");
+    console.error("[AUTOMATIONS_EVALUATE] N8N_AUTOMATION_GATEWAY_SECRET is not set");
     return false;
   }
 
-  return timingSafeEqualString(req.headers.get(INTERNAL_HEADER), expected);
+  return timingSafeEqualString(req.headers.get(GATEWAY_HEADER), expected);
 }

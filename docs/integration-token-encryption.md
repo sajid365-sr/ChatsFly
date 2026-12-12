@@ -28,7 +28,7 @@ n8n token **অ্যাপের API দিয়ে নয়, সরাসর
 
 ```
 ১. n8n-এ `Fetch Integration Secrets` node + Header Auth credential   ← এখন (কিছুই ভাঙবে না, নিচে ব্যাখ্যা আছে)
-২. অ্যাপ deploy (Vercel)
+২. অ্যাপ deploy (Hostinger VPS / Coolify)
 ৩. backfill script চালানো             ← DB-তে লেখে, অনুমতি নিয়ে
 ৪. দুই-তিনটি live test message
 ```
@@ -71,18 +71,18 @@ n8n → Credentials → **Create New** → **Header Auth**
 | Field | মান |
 |---|---|
 | Name | `ChatsFly Internal` |
-| Header Name | `x-n8n-secret` |
-| Header Value | Vercel-এর `N8N_CALLBACK_SECRET`-এর হুবহু একই মান |
+| Header Name | `x-callback-secret` |
+| Header Value | Coolify app environment-এর `N8N_CALLBACK_SECRET`-এর হুবহু একই মান |
 
 তারপর তিনটি adapter-এ **`Fetch Integration Secrets`** node খুলে এই credential-টি বেছে নিন।
 
-> ⚠️ `N8N_CALLBACK_SECRET` **আগেই** Vercel-এ আছে — `/api/internal/ai-quota`, `ai-usage`, `orders` দের ব্যবহার করে। তাই নতুন কোনো secret বানাতে বা Vercel-এ কিছু যোগ করতে হবে না।
+> ⚠️ `N8N_CALLBACK_SECRET` app environment-এ সেট থাকতে হবে — `/api/internal/ai-quota`, `ai-usage`, `orders`-সহ internal routes এটি ব্যবহার করে।
 
 > **ইতিহাস:** task runner-এ কী error আসত এবং কেন env যোগ করলেও সমাধান হতো না — সেটি [`task.md`](./Architecture-Update/task.md)-এর ২০২৬-১০-১৮ লগে লেখা আছে।
 
 ### ১.৩ যাচাই
 
-> ⚠️ **প্রথম শর্ত: অ্যাপ deploy হয়েছে কি না।** শুধু JSON import করলে চলবে না — route-টি Vercel-এ পৌঁছাতে হবে।
+> ⚠️ **প্রথম শর্ত: অ্যাপ deploy হয়েছে কি না।** শুধু JSON import করলে চলবে না — route-টি Coolify app-এ deploy থাকতে হবে।
 
 ১. `Fetch Integration Secrets` node-টি খুলে credential টিক আছে কি দেখুন
 ২. একটি পরীক্ষামূলক মেসেজ পাঠান
@@ -93,9 +93,9 @@ n8n → Credentials → **Create New** → **Header Auth**
 
 | Output | কারণ |
 |---|---|
-| `401 Unauthorized` | credential-এর মান `N8N_CALLBACK_SECRET`-এর সাথে মেলেনি |
+| `401 Unauthorized` | `x-callback-secret` credential-এর মান `N8N_CALLBACK_SECRET`-এর সাথে মেলেনি |
 | `404 Integration not found` | `integrationId` ভুল — `Fetch Integration`-এর SQL ঠিক আছে কি দেখুন |
-| `500 Server misconfigured` | Vercel-এ `N8N_CALLBACK_SECRET` সেট করা নেই |
+| `500 Server misconfigured` | app environment-এ `N8N_CALLBACK_SECRET` সেট করা নেই |
 | `Response is not valid JSON` (নতুন) | deployment-এ route-টি নেই (পুরোনো build) — plain HTML ফিরছিল, তাই node এখন JSON দাবি করে |
 | HTML output | আগের আচরণ, এখন আর হবে না — উপরের JSON-বাধাই ধরে ফেলবে |
 
@@ -105,7 +105,7 @@ n8n → Credentials → **Create New** → **Header Auth**
 
 ## ধাপ ২ — অ্যাপ deploy
 
-১. Vercel-এ `INTEGRATION_ENCRYPTION_KEY` যোগ করুন (নতুন key বানাতে):
+১. Coolify app environment-এ `INTEGRATION_ENCRYPTION_KEY` যোগ করুন (নতুন key বানাতে):
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
@@ -163,7 +163,7 @@ FROM "chatbot"."Integration" WHERE config->>'pageToken' IS NOT NULL;
 |---|---|
 | n8n node কাজ করছে না | পুরোনো workflow ফিরিয়ে import করুন, backfill **করবেন না** — কিছুই encrypt হয়নি, তাই সব আগের মতো |
 | Backfill-এর পর channel বন্ধ | DB backup থেকে row restore করুন, অথবা functional key দিয়ে `decryptSecret()` চালিয়ে plaintext লিখুন |
-| Key হারিয়ে গেছে | Encrypted row আর পড়া যাবে না — encrypted column-এ **key backup ছাড়া কোনো recovery নেই**। Vercel ও n8n-এর env backup রাখুন |
+| Key হারিয়ে গেছে | Encrypted row আর পড়া যাবে না — encrypted column-এ **key backup ছাড়া কোনো recovery নেই**। Coolify ও n8n-এর credential backup রাখুন |
 
 > ⚠️ **`INTEGRATION_ENCRYPTION_KEY` হারানো = সব encrypted token হারানো।** এই key-টি password manager-এ রাখুন।
 
@@ -173,7 +173,7 @@ FROM "chatbot"."Integration" WHERE config->>'pageToken' IS NOT NULL;
 
 task.md-এ দুটি path ছিল। **পথ ক** (n8n নিজে decrypt করে) আগে বেছে নেওয়া হয়েছিল, কারণ এতে কোনো নতুন network hop থাকে না। কিন্তু ২০২৬-১০-১৮-এ দেখা গেল **পথ ক hosted Community n8n-এ চালানোই সম্ভব নয়** — task runner `require('crypto')` নিষিদ্ধ করে, আর env variable যোগ করার উপায় নেই (বিস্তারিত §১.২)।
 
-তাই **পথ খ**-এই যেতে হয়েছে: n8n অ্যাপের internal API থেকে token আনে (`POST /api/internal/integration-secrets`, আগের নকশায় নাম ছিল `integration-config`)। মূল্য: প্রতি reply-তে একটি HTTPS hop (n8n → Vercel, একই region থেকে ~১০–২০ms), আর অ্যাপ বন্ধ থাকলে webhook ব্যর্থ হয়। বিনিময়ে key শুধু Vercel-এ থাকে — n8n-এ কোনো secret, env বা crypto module লাগে না।
+তাই **পথ খ**-এই যেতে হয়েছে: n8n অ্যাপের internal API থেকে token আনে (`POST /api/internal/integration-secrets`, আগের নকশায় নাম ছিল `integration-config`)। মূল্য: প্রতি reply-তে একটি HTTPS hop (n8n → app), আর অ্যাপ বন্ধ থাকলে webhook ব্যর্থ হয়। বিনিময়ে key শুধু app-এ থাকে — n8n-এ কোনো encryption key বা crypto module লাগে না।
 
 ---
 
@@ -186,7 +186,7 @@ task.md-এ দুটি path ছিল। **পথ ক** (n8n নিজে decr
 | [lib/core/db.ts](../lib/core/db.ts) | hook টি shared client-এ যুক্ত; `createBasePrismaClient()` export |
 | [instrumentation.ts](../instrumentation.ts) | boot-এ key audit + fingerprint |
 | [scripts/encrypt-integration-secrets.ts](../scripts/encrypt-integration-secrets.ts) | backfill (`--apply` ছাড়া কিছুই লেখে না) |
-| [app/api/internal/integration-secrets/route.ts](../app/api/internal/integration-secrets/route.ts) | n8n-কে decrypted config দেয় (`x-n8n-secret` guarded, `no-store`) |
+| [app/api/internal/integration-secrets/route.ts](../app/api/internal/integration-secrets/route.ts) | n8n-কে decrypted config দেয় (`x-callback-secret` guarded, `no-store`) |
 | [.env.example](../.env.example) | `INTEGRATION_ENCRYPTION_KEY` template |
 
 ---

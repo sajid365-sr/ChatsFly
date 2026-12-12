@@ -345,7 +345,7 @@ n8n → Next.js বিলিং-এর একমাত্র দ্বার। 
 
 | দিক | কীভাবে |
 |---|---|
-| **Auth** | `x-n8n-secret` = `N8N_CALLBACK_SECRET` (রেপোর বাকি n8n endpoint-গুলোর মতোই) |
+| **Auth** | `x-callback-secret` = `N8N_CALLBACK_SECRET` (রেপোর বাকি n8n endpoint-গুলোর মতোই) |
 | **Proxy** | `proxy.ts`-এ `/api/internal/(.*)` public যোগ — নাহলে Clerk n8n-কে আটকাত |
 | **Idempotency** | `runId` (= n8n `$execution.id`)। একই run আবার এলে কিছুই কাটে না, আগের ফল ফেরত দেয় |
 | **Race safety** | ব্যালেন্স কাটা হয় conditional `updateMany({ where: { creditsBalance: { gte } } })` দিয়ে — read-then-write নয়। তাই দুই request একসাথে এলে একটা সফল, অন্যটা ব্যর্থ |

@@ -29,10 +29,10 @@ export async function POST(
 
     // 1. Dual Authentication: Clerk user session OR internal n8n shared secret
     const { userId } = await auth();
-    const n8nSecret = req.headers.get("x-n8n-secret");
+    const callbackSecret = req.headers.get("x-callback-secret");
     const isN8nAuthorized =
       Boolean(process.env.N8N_CALLBACK_SECRET) &&
-      n8nSecret === process.env.N8N_CALLBACK_SECRET;
+      callbackSecret === process.env.N8N_CALLBACK_SECRET;
 
     if (!userId && !isN8nAuthorized) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

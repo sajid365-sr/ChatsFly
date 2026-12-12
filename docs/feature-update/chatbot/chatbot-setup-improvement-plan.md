@@ -115,7 +115,7 @@ model CustomRecord {
 
 #### Universal Tool Calling Mechanism:
 * **Tool Name:** `save_custom_data`
-* **HTTP Endpoint:** `POST /api/internal/custom-records` (Secured with `x-n8n-secret`)
+* **HTTP Endpoint:** `POST /api/internal/custom-records` (Secured with `x-callback-secret`)
 * **Prompt Injection:** When schemas exist for a bot, the prompt compiler automatically appends:
   ```text
   [CUSTOM DATA COLLECTION PROTOCOL]
@@ -190,7 +190,7 @@ The prompt compiler dynamically selects Header, Body, and Footer based on catego
 - [ ] Create API routes:
   - `GET / POST / PUT / DELETE /api/chatbots/[chatbotId]/custom-schemas`
   - `GET / PATCH / DELETE /api/chatbots/[chatbotId]/custom-records`
-  - `POST /api/internal/custom-records` (for n8n webhook ingestion with `x-n8n-secret` header auth).
+  - `POST /api/internal/custom-records` (for n8n webhook ingestion with `x-callback-secret` header auth).
 
 ### Phase 3: n8n Core-AI-Brain Tool Routing Upgrade
 - [ ] Add `save_custom_data` HTTP Request Tool node in `Core-AI-Brain.json`.

@@ -40,7 +40,7 @@ import { timingSafeEqualString } from "@/lib/core/timing-safe";
  * পাঠানো "credit শেষ" alert — দুটোই কেবল app-side থেকে সম্ভব।
  *
  * ── Auth ──────────────────────────────────────────────────────────────────────
- * `x-n8n-secret` = `N8N_CALLBACK_SECRET` — `/api/internal/*`-এর বাকি route-গুলোর
+ * `x-callback-secret` = `N8N_CALLBACK_SECRET` — `/api/internal/*`-এর বাকি route-গুলোর
  * মতোই, `timingSafeEqualString` দিয়ে যাচাই করা।
  *
  * ── সব উত্তর 200, এমনকি আটকালেও ───────────────────────────────────────────────
@@ -79,7 +79,7 @@ export async function POST(req: Request) {
     console.error("[INTERNAL_AI_QUOTA] N8N_CALLBACK_SECRET is not set — endpoint closed");
     return NextResponse.json({ error: "Server misconfigured" }, { status: 500 });
   }
-  if (!timingSafeEqualString(req.headers.get("x-n8n-secret"), expectedSecret)) {
+  if (!timingSafeEqualString(req.headers.get("x-callback-secret"), expectedSecret)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

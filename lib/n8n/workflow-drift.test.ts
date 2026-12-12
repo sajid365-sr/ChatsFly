@@ -218,7 +218,7 @@ describe("the brain call", () => {
  * `require('crypto')` by default, and a Code node can never read an n8n
  * credential, so there was no way to give it the key either. The node became an
  * HTTP Request to `/api/internal/integration-secrets`, authenticated with the
- * same `x-n8n-secret` header credential the other `/api/internal/*` calls use.
+ * same `x-callback-secret` header credential the other `/api/internal/*` calls use.
  *
  * These assertions exist because the old shape is the tempting one: pasting a
  * decrypt block back into a Code node "fixes" a local test and breaks every

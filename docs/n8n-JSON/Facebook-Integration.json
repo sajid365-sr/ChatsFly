@@ -730,7 +730,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://chatsfly-ai.vercel.app/api/internal/integration-secrets",
+        "url": "https://chatsfly.com/api/internal/integration-secrets",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
@@ -835,7 +835,63 @@
       "continueOnFail": true
     }
   ],
-  "pinData": {},
+  "pinData": {
+    "Webhook": [
+      {
+        "json": {
+          "headers": {
+            "host": "automation.chatsfly.com",
+            "user-agent": "facebookexternalua",
+            "content-length": "309",
+            "accept": "*/*",
+            "accept-encoding": "deflate, gzip",
+            "content-type": "application/json",
+            "facebook-api-version": "v25.0",
+            "x-forwarded-for": "173.252.127.19",
+            "x-forwarded-host": "automation.chatsfly.com",
+            "x-forwarded-port": "443",
+            "x-forwarded-proto": "https",
+            "x-forwarded-server": "f68994247732",
+            "x-hub-signature": "sha1=795ad4be61de028863a88389f201f0fbfb136c1e",
+            "x-hub-signature-256": "sha256=e4f4b416eff9d004caf1f8cfac8733fe9ca3c7e63171b936c6d5890ed583d04f",
+            "x-real-ip": "173.252.127.19"
+          },
+          "params": {},
+          "query": {},
+          "body": {
+            "object": "page",
+            "entry": [
+              {
+                "time": 1796985137185,
+                "id": "710756732110818",
+                "messaging": [
+                  {
+                    "sender": {
+                      "id": "30759735003674502"
+                    },
+                    "recipient": {
+                      "id": "710756732110818"
+                    },
+                    "timestamp": 1796985136491,
+                    "message": {
+                      "mid": "m_LkoVYFHHv14DxI7fKiNnPfKiBmCuR_gntjPglTfERSx8mwlbmYr2eqwKudJEW5gy43smuir6WPHjlXR9b_sd3Q",
+                      "text": "Hi"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "webhookUrl": "https://automation.chatsfly.com/webhook/chatsfly-facebook",
+          "executionMode": "production"
+        },
+        "pairedItem": {
+          "item": 0,
+          "input": 1
+        }
+      }
+    ]
+  },
   "connections": {
     "Webhook": {
       "main": [
@@ -1120,7 +1176,7 @@
     "binaryMode": "separate",
     "availableInMCP": true
   },
-  "versionId": "369dd70b-91ff-4b48-b52e-0ea327d27eb2",
+  "versionId": "196d4941-ebf9-4468-92e3-682d0a95896f",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "a3dad0386a06cfe96bd97e23eccfa4fa3a908a0e24c84937245798268e35bbe5"
