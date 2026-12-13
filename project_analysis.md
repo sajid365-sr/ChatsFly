@@ -38,21 +38,21 @@
 
 ## ৩. 🖥️ Hostinger VPS, Coolify, Database ও সিকিউরিটি সেটাপ
 
-পুরো প্ল্যাটফর্মটি **Hostinger VPS**-এ **Coolify** দিয়ে সেলফ-হোস্ট করা হয়েছে। নিচে লাইভ এবং ডেভেলপমেন্ট এনভায়রনমেন্টের সম্পূর্ণ কনফিগারেশন দেওয়া হলো:
+পুরো প্ল্যাটফর্মটি **Hostinger VPS**-এ **Coolify** দিয়ে সেলফ-হোস্ট করা হয়েছে। বর্তমানে দুইটি Coolify deployment-ই pre-launch development/testing-এর জন্য; কোনোটি এখনো public production service নয়। নিচে তাদের বর্তমান branch, domain ও database mapping দেওয়া হলো:
 
 ### ৩.১ Coolify ডিপ্লয়মেন্ট আর্কিটেকচার
 একই Hostinger VPS-এ Docker-এর (`Dockerfile`, `node:22-alpine`, Port `3000`, `curl` healthcheck) মাধ্যমে দুটি আলাদা Coolify Application চালানো হচ্ছে:
 
 | Coolify অ্যাপ্লিকেশন | Git ব্রাঞ্চ | ডোমেইন / সাবডোমেইন | কানেক্টেড ডেটাবেজ | উদ্দেশ্য |
 | :--- | :--- | :--- | :--- | :--- |
-| **ChatsFly (Live)** | `main` | `chatsfly.com`, `app.chatsfly.com`, `cfhq.chatsfly.com` | `ChatsFly` | প্রোডাকশন (লাইভ ইউজার ও মার্চেন্টদের জন্য) |
-| **ChatsFly (Dev)** | `dev` | `dev.chatsfly.com` | `ChatsFly_dev` | Staging ও টেস্টিং (লাইভ ডেটা থেকে সম্পূর্ণ আলাদা) |
+| **ChatsFly (Live)** | `main` | `chatsfly.com`, `app.chatsfly.com`, `cfhq.chatsfly.com` | `ChatsFly` | Pre-launch test deployment; public production এখনো চালু হয়নি |
+| **ChatsFly (Dev)** | `dev` | `dev.chatsfly.com` | `ChatsFly_dev` | Development/staging testing; আলাদা database |
 
 > **গুরুত্বপূর্ণ:** `Dockerfile` বিল্ডের সময় `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` ইত্যাদি build-time `ARG` হিসেবে গ্রহণ করে, `npx prisma generate --schema=prisma/schema` চালায় এবং `.next/standalone` আউটপুট তৈরি করে। ডেটাবেজ স্টাটিক বিল্ডের সময় ব্যবহার না হলে dummy fallback (`DATABASE_URL`, `RESEND_API_KEY`) ব্যবহার করে বিল্ড নিরাপদ রাখা হয়েছে।
 
 ### ৩.২ PostgreSQL (PGVector 18) ও ডেটাবেজ আইসোলেশন
 VPS-এর RAM সাশ্রয় করতে একই **PGVector 18** PostgreSQL কন্টেইনারের ভেতর দুটি সম্পূর্ণ আলাদা ডেটাবেজ রাখা হয়েছে:
-1. **`ChatsFly`** — Production ডেটাবেজ।
+1. **`ChatsFly`** — `main` deployment-এর database; বর্তমানে pre-launch testing-এর জন্য, production customer data নয়।
 2. **`ChatsFly_dev`** — Development/Staging ডেটাবেজ (সব টেবিল পুশ এবং প্ল্যাটফর্ম সিড করা হয়েছে)।
 
 - উভয় ডেটাবেজে `vector` এবং `pg_trgm` এক্সটেনশন সক্রিয় আছে।
@@ -74,6 +74,8 @@ VPS-এর RAM সাশ্রয় করতে একই **PGVector 18** Postgre
 ---
 
 ## ৪. 🌿 Git ব্রাঞ্চিং ও ডিপ্লয়মেন্ট ওয়ার্কফ্লো
+
+> **বর্তমান অবস্থা:** নিচের `main` = production mapping ভবিষ্যৎ release model। এখনো public production launch হয়নি; Coolify-তে থাকা `ChatsFly (Live)` নামটি deployment resource-এর label, live customer traffic থাকার প্রমাণ নয়।
 
 1. **`dev` ব্রাঞ্চ:** প্রাইমারি ডেভেলপমেন্ট ও স্টেজিং ব্রাঞ্চ। নতুন ফিচার তৈরি করতে হলে `dev` থেকে ফিচার ব্রাঞ্চ তৈরি করে কাজ শেষ করে `dev`-এ মার্জ করতে হয়। `dev`-এ কোড পুশ হলে Coolify-এর **ChatsFly (Dev)** (`dev.chatsfly.com`) আপডেট হয়।
 2. **`main` ব্রাঞ্চ:** প্রোডাকশন ব্রাঞ্চ। `dev` ব্রাঞ্চে সবকিছু টেস্ট ও ভেরিফাই করার পর GitHub-এ **Pull Request (PR)**-এর মাধ্যমে `dev` ➔ `main` মার্জ করা হয়। `main` আপডেট হলে **ChatsFly (Live)** (`chatsfly.com`, `app.`, `cfhq.`) ডিপ্লয় হয়।
