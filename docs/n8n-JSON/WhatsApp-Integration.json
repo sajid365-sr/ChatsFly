@@ -684,7 +684,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://chatsfly-ai.vercel.app/api/internal/integration-secrets",
+        "url": "https://chatsfly.com/api/internal/integration-secrets",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,

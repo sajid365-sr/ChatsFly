@@ -29,6 +29,8 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     turbopackFileSystemCacheForDev: false,
+    // Keep build parallelism modest on the shared 8 GB VPS.
+    cpus: 2,
   },
 
   // Security headers — force HTTPS via HSTS and lock down content policies.

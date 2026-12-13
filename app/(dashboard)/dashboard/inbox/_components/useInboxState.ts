@@ -11,14 +11,16 @@ import { useInboxUrlSync } from "./useInboxUrlSync";
 import { useInboxData } from "./useInboxData";
 import { useInboxSessionFilters, type InboxFilterSession, type StatusCounts } from "./useInboxSessionFilters";
 import { useInboxActions } from "./useInboxActions";
+import type { LeadStatus } from "./lead-status-badge";
+import type { InboxIntegrationStatus, InboxMessage, InboxSession } from "./inbox-types";
 
 // ── Return type ───────────────────────────────────────────────────────────────
 export interface UseInboxStateReturn {
   // State
-  sessions: any[];
-  integrationStatus: any;
+  sessions: InboxSession[];
+  integrationStatus: InboxIntegrationStatus | null;
   selectedSession: string | null;
-  messages: any[];
+  messages: InboxMessage[];
   loadingSessions: boolean;
   loadingMessages: boolean;
   filter: string;
@@ -36,8 +38,8 @@ export interface UseInboxStateReturn {
 
   // Derived
   statusCounts: StatusCounts;
-  filteredSessions: any[];
-  activeSessionData: any;
+  filteredSessions: InboxFilterSession[];
+  activeSessionData: InboxFilterSession | null;
   activeStatusTab: string;
 
   // Setters
@@ -62,7 +64,7 @@ export interface UseInboxStateReturn {
   unsnoozeSession: (sessionId: string) => Promise<void>;
   assignSession: (sessionId: string, userId: string | null, userName?: string) => Promise<void>;
   archiveSelectedSessions: (archive: boolean) => Promise<void>;
-  updateLeadStatus: (sessionId: string, status: any) => Promise<void>;
+  updateLeadStatus: (sessionId: string, status: LeadStatus) => Promise<void>;
   sendHumanMessage: (content: string, mediaUrl?: string, mediaType?: 'image' | 'audio', replyToMessageId?: string, replyToSnippet?: string) => Promise<void>;
   formatShortDate: (date: string) => string;
   downloadSession: () => void;
@@ -81,10 +83,10 @@ export function useInboxState(): UseInboxStateReturn {
   const { userId } = useAuth();
   const currentUserId = userId ?? null;
   // ── Core State ──────────────────────────────────────────────────────────────
-  const [sessions, setSessions] = useState<any[]>([]);
-  const [integrationStatus, setIntegrationStatus] = useState<any>(null);
+  const [sessions, setSessions] = useState<InboxSession[]>([]);
+  const [integrationStatus, setIntegrationStatus] = useState<InboxIntegrationStatus | null>(null);
   const [selectedSession, setSelectedSession] = useState<string | null>(null);
-  const [messages, setMessages] = useState<any[]>([]);
+  const [messages, setMessages] = useState<InboxMessage[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [filter, setFilter] = useState("All");
@@ -144,20 +146,6 @@ export function useInboxState(): UseInboxStateReturn {
   // ── Sub-hook: URL Tab Sync ──────────────────────────────────────────────────
   const { activeStatusTab, handleStatusTabChange } = useInboxUrlSync();
 
-  // ── Sub-hook: Data Fetching & Polling ───────────────────────────────────────
-  const { fetchSessions, messagesEndRef } = useInboxData({
-    chatbotId,
-    selectedSession,
-    messages,
-    setSessions,
-    setMessages,
-    setIntegrationStatus,
-    setPlatforms,
-    setSelectedSession,
-    setLoadingSessions,
-    setLoadingMessages,
-  });
-
   // ── Full-text search backend integration ─────────────────────────────────
   useEffect(() => {
     const query = searchQuery.trim();
@@ -196,17 +184,45 @@ export function useInboxState(): UseInboxStateReturn {
   }, [chatbotId]);
 
   // ── Sub-hook: Derived Filters ───────────────────────────────────────────────
-  const { statusCounts, filteredSessions, activeSessionData } = useInboxSessionFilters({
+  const searchResults =
+    searchResponse?.query === searchQuery.trim() ? searchResponse.results : null;
+  const { statusCounts, filteredSessions } = useInboxSessionFilters({
     sessions,
-    searchResults: searchResponse?.query === searchQuery.trim() ? searchResponse.results : null,
+    searchResults,
     filter,
     activeStatusTab,
     searchQuery,
-    selectedSession,
     currentUserId,
     assigneeFilter,
     dateFrom,
     dateTo,
+  });
+  const activeSessionId = filteredSessions.some(
+    (session) => session.sessionId === selectedSession
+  )
+    ? selectedSession
+    : filteredSessions[0]?.sessionId ?? null;
+  const activeSessionData = useMemo(
+    () =>
+      activeSessionId
+        ? sessions.find((session) => session.sessionId === activeSessionId) ??
+          searchResults?.find((session) => session.sessionId === activeSessionId) ??
+          null
+        : null,
+    [activeSessionId, searchResults, sessions]
+  );
+
+  // ── Sub-hook: Data Fetching & Polling ───────────────────────────────────────
+  const { fetchSessions, messagesEndRef } = useInboxData({
+    chatbotId,
+    selectedSession: activeSessionId,
+    messages,
+    setSessions,
+    setMessages,
+    setIntegrationStatus,
+    setPlatforms,
+    setLoadingSessions,
+    setLoadingMessages,
   });
 
   // ── Sub-hook: Mutation Actions ──────────────────────────────────────────────
@@ -227,28 +243,16 @@ export function useInboxState(): UseInboxStateReturn {
     downloadSession,
   } = useInboxActions({
     chatbotId,
-    selectedSession,
+    selectedSession: activeSessionId,
     selectedSessionIds,
-    messages,
+    messages: activeSessionId ? messages : [],
     setSessions,
     setMessages,
     setSelectedSession,
     setSelectedSessionIds,
-    setLoadingSessions,
     setIsSendingMessage,
     fetchSessions,
   });
-
-  // ── Auto-select first visible session when filters change ───────────────────
-  useEffect(() => {
-    if (filteredSessions.length > 0) {
-      const stillVisible = filteredSessions.some((s) => s.sessionId === selectedSession);
-      if (!stillVisible) setSelectedSession(filteredSessions[0].sessionId);
-    } else {
-      setSelectedSession(null);
-      setMessages([]);
-    }
-  }, [filter, searchQuery, activeStatusTab, filteredSessions, selectedSession, setSelectedSession, setMessages]);
 
   // ── Mobile session selection handler ────────────────────────────────────────
   const handleSelectSession = useCallback((id: string) => {
@@ -260,8 +264,8 @@ export function useInboxState(): UseInboxStateReturn {
     // State
     sessions,
     integrationStatus,
-    selectedSession,
-    messages,
+    selectedSession: activeSessionId,
+    messages: activeSessionId ? messages : [],
     loadingSessions,
     loadingMessages,
     filter,

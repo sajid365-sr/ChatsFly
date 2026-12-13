@@ -57,7 +57,7 @@ interface Session {
   timestamp: string;
   isDone?: boolean;
   unread?: boolean;
-  lastMessageSender?: "customer" | "agent" | "ai" | string;
+  lastMessageSender?: "customer" | "agent" | "ai" | string | null;
 }
 
 interface SessionListProps {

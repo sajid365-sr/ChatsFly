@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import type { InboxSession } from "./inbox-types";
 
 export interface StatusCounts {
   waiting: number;
@@ -11,35 +12,7 @@ export interface StatusCounts {
   archived: number;
 }
 
-export interface InboxFilterSession {
-  sessionId: string;
-  platform?: string;
-  isArchived?: boolean;
-  isDone?: boolean;
-  snoozeUntil?: string | null;
-  assignedToUserId?: string | null;
-  assignmentNote?: string | null;
-  assignmentAiPaused?: boolean;
-  assignmentAiResumeAt?: string | null;
-  hasOrderIntent?: boolean;
-  orderConfirmed?: boolean;
-  leadStatus?: string | null;
-  topic?: string | null;
-  lastMessageSender?: string | null;
-  unread?: boolean;
-  isActive?: boolean;
-  isHumanNeeded?: boolean;
-  aiStatus?: string | null;
-  isTicket?: boolean;
-  status?: string | null;
-  title?: string | null;
-  lastMessage?: string | null;
-  matchedSnippet?: string | null;
-  phone?: string | null;
-  orderId?: string | null;
-  timestamp?: string | Date | null;
-  aiExtractionData?: { phone?: string; orderId?: string } | null;
-}
+export type InboxFilterSession = InboxSession;
 
 interface UseInboxSessionFiltersParams {
   sessions: InboxFilterSession[];
@@ -47,7 +20,6 @@ interface UseInboxSessionFiltersParams {
   filter: string;
   activeStatusTab: string;
   searchQuery: string;
-  selectedSession: string | null;
   currentUserId: string | null;
   assigneeFilter: string;
   dateFrom: string;
@@ -57,7 +29,6 @@ interface UseInboxSessionFiltersParams {
 interface UseInboxSessionFiltersReturn {
   statusCounts: StatusCounts;
   filteredSessions: InboxFilterSession[];
-  activeSessionData: InboxFilterSession | null;
 }
 
 const isSnoozed = (session: InboxFilterSession, now: number) => {
@@ -126,7 +97,6 @@ export function useInboxSessionFilters({
   filter,
   activeStatusTab,
   searchQuery,
-  selectedSession,
   currentUserId,
   assigneeFilter,
   dateFrom,
@@ -203,11 +173,5 @@ export function useInboxSessionFilters({
     now,
   ]);
 
-  const activeSessionData = useMemo(
-    () => sessions.find((session) => session.sessionId === selectedSession) ??
-      searchResults?.find((session) => session.sessionId === selectedSession) ?? null,
-    [sessions, searchResults, selectedSession]
-  );
-
-  return { statusCounts, filteredSessions, activeSessionData };
+  return { statusCounts, filteredSessions };
 }

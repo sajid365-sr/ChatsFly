@@ -1,21 +1,26 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import {
+  useEffect,
+  useCallback,
+  useRef,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
-interface UseInboxDataParams {
+interface UseInboxDataParams<TSession, TMessage, TIntegrationStatus> {
   chatbotId: string | null;
   selectedSession: string | null;
-  messages: any[];
+  messages: TMessage[];
   // Setters
-  setSessions: React.Dispatch<React.SetStateAction<any[]>>;
-  setMessages: React.Dispatch<React.SetStateAction<any[]>>;
-  setIntegrationStatus: React.Dispatch<React.SetStateAction<any>>;
-  setPlatforms: React.Dispatch<React.SetStateAction<string[]>>;
-  setSelectedSession: React.Dispatch<React.SetStateAction<string | null>>;
-  setLoadingSessions: React.Dispatch<React.SetStateAction<boolean>>;
-  setLoadingMessages: React.Dispatch<React.SetStateAction<boolean>>;
+  setSessions: Dispatch<SetStateAction<TSession[]>>;
+  setMessages: Dispatch<SetStateAction<TMessage[]>>;
+  setIntegrationStatus: Dispatch<SetStateAction<TIntegrationStatus>>;
+  setPlatforms: Dispatch<SetStateAction<string[]>>;
+  setLoadingSessions: Dispatch<SetStateAction<boolean>>;
+  setLoadingMessages: Dispatch<SetStateAction<boolean>>;
 }
 
 interface UseInboxDataReturn {
@@ -27,7 +32,11 @@ interface UseInboxDataReturn {
  * Handles all data fetching and auto-polling for sessions and messages.
  * Provides a `messagesEndRef` for auto-scrolling.
  */
-export function useInboxData({
+export function useInboxData<
+  TSession extends { sessionId: string },
+  TMessage,
+  TIntegrationStatus,
+>({
   chatbotId,
   selectedSession,
   messages,
@@ -35,14 +44,10 @@ export function useInboxData({
   setMessages,
   setIntegrationStatus,
   setPlatforms,
-  setSelectedSession,
   setLoadingSessions,
   setLoadingMessages,
-}: UseInboxDataParams): UseInboxDataReturn {
+}: UseInboxDataParams<TSession, TMessage, TIntegrationStatus>): UseInboxDataReturn {
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  // Track selectedSession in a ref so the polling callback always sees the latest value
-  const selectedSessionRef = useRef(selectedSession);
-  selectedSessionRef.current = selectedSession;
 
   // ── Fetch Sessions ─────────────────────────────────────────────────────────
   const fetchSessions = useCallback(
@@ -63,16 +68,13 @@ export function useInboxData({
         setSessions((prev) => (JSON.stringify(prev) === JSON.stringify(list) ? prev : list));
         setIntegrationStatus(data.integration);
         setPlatforms(data.platforms ?? ["web", "facebook", "whatsapp", "instagram"]);
-        if (list.length > 0 && !selectedSessionRef.current) {
-          setSelectedSession(list[0].sessionId);
-        }
       } catch (err) {
         console.error("[fetchSessions]", err);
       } finally {
         if (!silent) setLoadingSessions(false);
       }
     },
-    [chatbotId, setSessions, setIntegrationStatus, setPlatforms, setSelectedSession, setLoadingSessions]
+    [chatbotId, setSessions, setIntegrationStatus, setPlatforms, setLoadingSessions]
   );
 
   // ── Fetch Messages ─────────────────────────────────────────────────────────

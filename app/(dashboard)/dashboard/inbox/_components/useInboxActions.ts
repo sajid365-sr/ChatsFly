@@ -5,47 +5,20 @@ import { useTranslation } from "react-i18next";
 import { useConfirm } from "@/hooks/use-confirm";
 import { toast } from "sonner";
 import type { LeadStatus } from "./lead-status-badge";
+import type { InboxMessage, InboxSession } from "./inbox-types";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
-
-interface InboxActionSession {
-  sessionId: string;
-  isActive?: boolean;
-  isArchived?: boolean;
-  isDone?: boolean;
-  isAiBlocked?: boolean;
-  snoozeUntil?: string | null;
-  assignedToUserId?: string | null;
-  assignedAt?: string | null;
-  assignmentNote?: string | null;
-  assignmentAiPaused?: boolean;
-  assignmentAiResumeAt?: string | null;
-  leadStatus?: LeadStatus;
-}
-
-interface InboxActionMessage {
-  id: string;
-  timestamp: string | Date;
-  role: string;
-  content: string;
-  sentByHuman?: boolean;
-  mediaUrl?: string | null;
-  mediaType?: "image" | "audio" | null;
-  replyToMessageId?: string | null;
-  replyToSnippet?: string | null;
-}
 
 interface UseInboxActionsParams {
   chatbotId: string | null;
   selectedSession: string | null;
   selectedSessionIds: string[];
-  messages: InboxActionMessage[];
+  messages: InboxMessage[];
   // Setters needed for optimistic updates
-  setSessions: React.Dispatch<React.SetStateAction<InboxActionSession[]>>;
-  setMessages: React.Dispatch<React.SetStateAction<InboxActionMessage[]>>;
+  setSessions: React.Dispatch<React.SetStateAction<InboxSession[]>>;
+  setMessages: React.Dispatch<React.SetStateAction<InboxMessage[]>>;
   setSelectedSession: React.Dispatch<React.SetStateAction<string | null>>;
   setSelectedSessionIds: React.Dispatch<React.SetStateAction<string[]>>;
-  setLoadingSessions: React.Dispatch<React.SetStateAction<boolean>>;
   setIsSendingMessage: React.Dispatch<React.SetStateAction<boolean>>;
   // Fetch functions
   fetchSessions: (silent?: boolean) => Promise<void>;
@@ -87,7 +60,6 @@ export function useInboxActions({
   setMessages,
   setSelectedSession,
   setSelectedSessionIds,
-  setLoadingSessions,
   setIsSendingMessage,
   fetchSessions,
 }: UseInboxActionsParams): UseInboxActionsReturn {

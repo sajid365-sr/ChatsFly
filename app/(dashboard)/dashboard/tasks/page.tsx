@@ -2,25 +2,19 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   CheckSquare,
   Plus,
   Clock,
-  Calendar,
-  AlertCircle,
   CheckCircle2,
-  Filter,
   User,
-  Briefcase,
-  ChevronRight,
-  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
@@ -80,6 +74,18 @@ export default function TasksPage() {
   const [tasks, setTasks] = useState<CrmTaskItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState("all");
+  const [now, setNow] = useState(0);
+
+  useEffect(() => {
+    const updateNow = () => setNow(Date.now());
+    const initialUpdate = window.setTimeout(updateNow, 0);
+    const interval = window.setInterval(updateNow, 60_000);
+
+    return () => {
+      window.clearTimeout(initialUpdate);
+      window.clearInterval(interval);
+    };
+  }, []);
 
   // Create Task Modal
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -93,28 +99,37 @@ export default function TasksPage() {
   const [contactOptions, setContactOptions] = useState<Array<{ contactId: string; name: string | null; phone: string | null }>>([]);
   const [creating, setCreating] = useState(false);
 
-  const fetchTasks = useCallback(async () => {
-    try {
-      setLoading(true);
-      const params = new URLSearchParams();
-      if (tab === "dueToday") params.set("dueToday", "true");
-      if (tab === "overdue") params.set("overdue", "true");
-      if (tab === "done") params.set("status", "done");
+  const fetchTasks = useCallback(async (): Promise<CrmTaskItem[]> => {
+    const params = new URLSearchParams();
+    if (tab === "dueToday") params.set("dueToday", "true");
+    if (tab === "overdue") params.set("overdue", "true");
+    if (tab === "done") params.set("status", "done");
 
-      const res = await fetch(`/api/crm/tasks?${params.toString()}`);
-      if (res.ok) {
-        const data = await res.json();
-        setTasks(data.tasks || []);
-      }
-    } catch {
-      toast.error("Failed to load CRM tasks");
-    } finally {
-      setLoading(false);
-    }
+    const res = await fetch(`/api/crm/tasks?${params.toString()}`);
+    if (!res.ok) throw new Error("Failed to load CRM tasks");
+
+    const data = await res.json();
+    return Array.isArray(data.tasks) ? data.tasks : [];
   }, [tab]);
 
   useEffect(() => {
-    fetchTasks();
+    let cancelled = false;
+    void fetchTasks()
+      .then((nextTasks) => {
+        if (!cancelled) setTasks(nextTasks);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          toast.error(err instanceof Error ? err.message : "Failed to load CRM tasks");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [fetchTasks]);
 
   // Search contacts for creating task
@@ -144,7 +159,11 @@ export default function TasksPage() {
       if (!res.ok) throw new Error("Failed to complete task");
       toast.success("Task completed");
       setTasks((prev) =>
-        prev.map((t) => (t.taskId === taskId ? { ...t, status: "done", completedAt: new Date().toISOString() } : t))
+        prev.map((t) => (t.taskId === taskId ? {
+          ...t,
+          status: "done",
+          completedAt: new Date().toISOString(),
+        } : t))
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error completing task");
@@ -178,7 +197,11 @@ export default function TasksPage() {
       setDescription("");
       setDueAt("");
       setContactId("");
-      fetchTasks();
+      void fetchTasks()
+        .then(setTasks)
+        .catch((err: unknown) => {
+          toast.error(err instanceof Error ? err.message : "Failed to refresh CRM tasks");
+        });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to create task");
     } finally {
@@ -186,10 +209,17 @@ export default function TasksPage() {
     }
   };
 
-  const pendingCount = tasks.filter((t) => t.status !== "done").length;
   const overdueCount = tasks.filter(
-    (t) => t.status !== "done" && t.dueAt && new Date(t.dueAt).getTime() < Date.now()
+    (task) =>
+      task.status !== "done" &&
+      task.dueAt &&
+      new Date(task.dueAt).getTime() < now
   ).length;
+  const handleTabChange = (nextTab: string) => {
+    if (nextTab === tab) return;
+    setLoading(true);
+    setTab(nextTab);
+  };
 
   return (
     <motion.div
@@ -222,7 +252,7 @@ export default function TasksPage() {
 
       {/* Tabs */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <Tabs value={tab} onValueChange={setTab} className="w-full sm:w-auto">
+        <Tabs value={tab} onValueChange={handleTabChange} className="w-full sm:w-auto">
           <TabsList className="bg-muted/40 p-1 border border-border/40">
             <TabsTrigger value="all" className="text-xs md:text-sm">
               All Tasks
@@ -265,7 +295,7 @@ export default function TasksPage() {
                 const isOverdue =
                   task.status !== "done" &&
                   task.dueAt &&
-                  new Date(task.dueAt).getTime() < Date.now();
+                  new Date(task.dueAt).getTime() < now;
 
                 return (
                   <div

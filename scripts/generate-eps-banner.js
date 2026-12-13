@@ -6,11 +6,10 @@
  * Output: public/images/eps-verified-banner.png  (1200×180)
  */
 
-const sharp = require("sharp");
+import sharp from "sharp";
 
 // EPS brand colors
 const EPS_GREEN = "#00A651";
-const EPS_DARK = "#1a1a2e";
 
 // Payment methods data
 const methods = [
