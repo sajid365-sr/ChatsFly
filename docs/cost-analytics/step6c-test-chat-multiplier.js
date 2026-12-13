@@ -19,10 +19,12 @@
  *
  * চালানো:  node docs/cost-analytics/step6c-test-chat-multiplier.js
  */
-const fs = require("fs");
-const path = require("path");
-const os = require("os");
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..", "..");
 const TARGET = 1;
 
@@ -30,7 +32,7 @@ const TARGET = 1;
   const stub = path.join(os.tmpdir(), `server-only-stub-${Date.now()}.js`);
   fs.writeFileSync(stub, "module.exports = {};\n", "utf8");
 
-  const { createJiti } = require("jiti");
+  const { createJiti } = await import("jiti");
   const jiti = createJiti(path.join(ROOT, "noop.js"), {
     alias: { "@": ROOT, "server-only": stub },
     interopDefault: true,

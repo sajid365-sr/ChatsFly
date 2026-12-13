@@ -13,9 +13,12 @@
  *
  * Idempotent: দুবার চালালে দ্বিতীয়বার কিছুই বদলায় না।
  */
-const fs = require("fs");
-const path = require("path");
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+import * as vm from "node:vm";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FILE = path.join(__dirname, "..", "n8n-JSON", "Web-Playground-Integration.json");
 const wf = JSON.parse(fs.readFileSync(FILE, "utf8"));
 const node = wf.nodes.find((n) => n.name === "Build Web Response");
@@ -69,7 +72,6 @@ if (code.includes(RETURN_OLD)) {
 node.parameters.jsCode = code;
 
 // ── ৪. যাচাই — syntax ও দুটো ফিল্ড আদৌ ফেরত যাচ্ছে কি না ─────────────────────
-const vm = require("vm");
 new vm.Script("(async function(){\n" + code + "\n})");
 step("Code নোডের JS syntax বৈধ");
 

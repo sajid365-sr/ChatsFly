@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Send, UserRound, ImageIcon, Mic, X, Loader2, Play, Reply } from "lucide-react";
@@ -29,18 +30,20 @@ interface MediaPreview {
  */
 export function HumanInputBar({ onSend, isSending = false, chatbotId, draftText, onDraftChange, replyingTo, onCancelReply }: HumanInputBarProps) {
   const { t } = useTranslation("live-inbox");
-  const [text, setText] = useState("");
+  const [text, setText] = useState(draftText ?? "");
+  const [previousDraftText, setPreviousDraftText] = useState(draftText);
   const [mediaPreview, setMediaPreview] = useState<MediaPreview | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (draftText !== undefined && draftText !== text) {
+  if (draftText !== previousDraftText) {
+    setPreviousDraftText(draftText);
+    if (draftText !== undefined) {
       setText(draftText);
     }
-  }, [draftText]);
+  }
 
   // Auto-resize textarea
   useEffect(() => {
@@ -59,7 +62,7 @@ export function HumanInputBar({ onSend, isSending = false, chatbotId, draftText,
 
   // ── File upload handler ─────────────────────────────────────────────────────
   const handleFileUpload = useCallback(
-    async (file: File, type: "image" | "audio") => {
+    async (file: File) => {
       if (!chatbotId) {
         toast.error("Cannot upload: AI Agent context is missing.");
         return;
@@ -101,7 +104,7 @@ export function HumanInputBar({ onSend, isSending = false, chatbotId, draftText,
         setIsUploading(false);
       }
     },
-    [chatbotId, mediaPreview?.url]
+    [chatbotId, mediaPreview]
   );
 
   // ── Send handler ────────────────────────────────────────────────────────────
@@ -202,9 +205,12 @@ export function HumanInputBar({ onSend, isSending = false, chatbotId, draftText,
                   {mediaPreview.type === "image" ? (
                     /* Image thumbnail */
                     <div className="relative w-16 h-16 rounded-xl overflow-hidden border border-border/60 shadow-sm">
-                      <img
+                      <Image
                         src={mediaPreview.url}
                         alt="Preview"
+                        fill
+                        unoptimized
+                        sizes="64px"
                         className="w-full h-full object-cover"
                       />
                     </div>
@@ -242,7 +248,7 @@ export function HumanInputBar({ onSend, isSending = false, chatbotId, draftText,
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) handleFileUpload(f, "image");
+            if (f) handleFileUpload(f);
           }}
         />
         <input
@@ -252,7 +258,7 @@ export function HumanInputBar({ onSend, isSending = false, chatbotId, draftText,
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) handleFileUpload(f, "audio");
+            if (f) handleFileUpload(f);
           }}
         />
 

@@ -38,22 +38,24 @@
 
 ## ৩. 🖥️ Hostinger VPS, Coolify, Database ও সিকিউরিটি সেটাপ
 
-পুরো প্ল্যাটফর্মটি **Hostinger VPS**-এ **Coolify** দিয়ে সেলফ-হোস্ট করা হয়েছে। বর্তমানে দুইটি Coolify deployment-ই pre-launch development/testing-এর জন্য; কোনোটি এখনো public production service নয়। নিচে তাদের বর্তমান branch, domain ও database mapping দেওয়া হলো:
+পুরো প্ল্যাটফর্মটি **Hostinger VPS**-এ **Coolify** দিয়ে self-host করা হয়েছে। বর্তমানে দুইটি Coolify deployment-ই pre-launch development/testing-এর জন্য; কোনোটি এখনো public production service নয়। নিচে তাদের branch, domain ও database mapping দেওয়া হলো:
 
 ### ৩.১ Coolify ডিপ্লয়মেন্ট আর্কিটেকচার
 একই Hostinger VPS-এ Docker-এর (`Dockerfile`, `node:22-alpine`, Port `3000`, `curl` healthcheck) মাধ্যমে দুটি আলাদা Coolify Application চালানো হচ্ছে:
 
 | Coolify অ্যাপ্লিকেশন | Git ব্রাঞ্চ | ডোমেইন / সাবডোমেইন | কানেক্টেড ডেটাবেজ | উদ্দেশ্য |
 | :--- | :--- | :--- | :--- | :--- |
-| **ChatsFly (Live)** | `main` | `chatsfly.com`, `app.chatsfly.com`, `cfhq.chatsfly.com` | `ChatsFly` | Pre-launch test deployment; public production এখনো চালু হয়নি |
+| **ChatsFly (Live)** | `main` | `chatsfly.com`, `app.chatsfly.com`, `cfhq.chatsfly.com` | `ChatsFly` | Pre-launch test deployment; public production চালু হয়নি |
 | **ChatsFly (Dev)** | `dev` | `dev.chatsfly.com` | `ChatsFly_dev` | Development/staging testing; আলাদা database |
 
 > **গুরুত্বপূর্ণ:** `Dockerfile` বিল্ডের সময় `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` ইত্যাদি build-time `ARG` হিসেবে গ্রহণ করে, `npx prisma generate --schema=prisma/schema` চালায় এবং `.next/standalone` আউটপুট তৈরি করে। ডেটাবেজ স্টাটিক বিল্ডের সময় ব্যবহার না হলে dummy fallback (`DATABASE_URL`, `RESEND_API_KEY`) ব্যবহার করে বিল্ড নিরাপদ রাখা হয়েছে।
+>
+> **VPS resource note (2026-12-13):** দুই deployment, Coolify, PostgreSQL, Redis ও n8n একই 8 GB VPS resource ভাগ করে। Hostinger usage screenshot ও kernel log-এ deployment চলাকালে RAM/CPU saturation এবং OOM-kill দেখা গিয়েছিল; `n8n` ও `next-server` process-ও ওই সময়ে kill হয়েছিল। একই সময়ে দুইটি app build না চালিয়ে deployment sequential রাখুন। `feature/low-memory-vps-build` branch-এ Next build parallelism 2-এ সীমিত করার ও redundant Prisma generation সরানোর change আছে; এই branch merge/deploy না হওয়া পর্যন্ত `dev`/`main`-এর config-এ তা আছে ধরে নেবেন না।
 
 ### ৩.২ PostgreSQL (PGVector 18) ও ডেটাবেজ আইসোলেশন
 VPS-এর RAM সাশ্রয় করতে একই **PGVector 18** PostgreSQL কন্টেইনারের ভেতর দুটি সম্পূর্ণ আলাদা ডেটাবেজ রাখা হয়েছে:
-1. **`ChatsFly`** — `main` deployment-এর database; বর্তমানে pre-launch testing-এর জন্য, production customer data নয়।
-2. **`ChatsFly_dev`** — Development/Staging ডেটাবেজ (সব টেবিল পুশ এবং প্ল্যাটফর্ম সিড করা হয়েছে)।
+1. **`ChatsFly`** — `main`-connected deployment-এর database; বর্তমানে pre-launch testing-এর জন্য, production customer data নয়।
+2. **`ChatsFly_dev`** — Development/staging database (সব টেবিল পুশ এবং প্ল্যাটফর্ম সিড করা হয়েছে)।
 
 - উভয় ডেটাবেজে `vector` এবং `pg_trgm` এক্সটেনশন সক্রিয় আছে।
 - Prisma schema-টি [prisma.config.ts](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/prisma.config.ts) এবং [prisma/schema/](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/prisma/schema) ডিরেক্টরির একাধিক ফাইলে বিভক্ত, যেখানে **৯টি PostgreSQL Schema** রয়েছে:
@@ -75,14 +77,14 @@ VPS-এর RAM সাশ্রয় করতে একই **PGVector 18** Postgre
 
 ## ৪. 🌿 Git ব্রাঞ্চিং ও ডিপ্লয়মেন্ট ওয়ার্কফ্লো
 
-> **বর্তমান অবস্থা:** নিচের `main` = production mapping ভবিষ্যৎ release model। এখনো public production launch হয়নি; Coolify-তে থাকা `ChatsFly (Live)` নামটি deployment resource-এর label, live customer traffic থাকার প্রমাণ নয়।
+> **বর্তমান অবস্থা:** `main` হলো intended production release mapping, কিন্তু এখনো public production launch হয়নি। Coolify-র `ChatsFly (Live)` নামটি resource label—live customer traffic থাকার প্রমাণ নয়।
 
-1. **`dev` ব্রাঞ্চ:** প্রাইমারি ডেভেলপমেন্ট ও স্টেজিং ব্রাঞ্চ। নতুন ফিচার তৈরি করতে হলে `dev` থেকে ফিচার ব্রাঞ্চ তৈরি করে কাজ শেষ করে `dev`-এ মার্জ করতে হয়। `dev`-এ কোড পুশ হলে Coolify-এর **ChatsFly (Dev)** (`dev.chatsfly.com`) আপডেট হয়।
-2. **`main` ব্রাঞ্চ:** প্রোডাকশন ব্রাঞ্চ। `dev` ব্রাঞ্চে সবকিছু টেস্ট ও ভেরিফাই করার পর GitHub-এ **Pull Request (PR)**-এর মাধ্যমে `dev` ➔ `main` মার্জ করা হয়। `main` আপডেট হলে **ChatsFly (Live)** (`chatsfly.com`, `app.`, `cfhq.`) ডিপ্লয় হয়।
+1. **`dev` ব্রাঞ্চ:** প্রাইমারি development/staging branch। নতুন feature `dev` থেকে feature branch-এ তৈরি করে PR দিয়ে `dev`-এ merge করতে হয়। `dev` update হলে Coolify-এর **ChatsFly (Dev)** (`dev.chatsfly.com`) deployment update হয়।
+2. **`main` ব্রাঞ্চ:** intended release/production branch; বর্তমানে connected **ChatsFly (Live)**-ও pre-launch test deployment, public production নয়। `dev`-এ feature test ও verify করার পর GitHub-এ **Pull Request (PR)**-এর মাধ্যমে `dev` ➔ `main` merge হয়। `main` update হলে **ChatsFly (Live)** (`chatsfly.com`, `app.`, `cfhq.`) deployment update হয়।
 3. **Strict No-Auto-Push Rule ([AGENTS.md](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/AGENTS.md)):** কোনো AI Agent কাজ বা টেস্ট শেষে **কখনোই নিজ থেকে `git push` চালাবে না**। সবসময় লোকালি কমিট করে ইউজারকে জানাবে; ইউজার নিজে পুশ করবেন অথবা স্পষ্ট নির্দেশ দিলে পুশ করা যাবে।
 
 4. **Branch Taxonomy ও Environment Rule:**
-   - `main` = production (protected, PR-only), `dev` = staging/integration (protected, সবসময় deployable)।
+   - `main` = intended production release branch (protected, PR-only; current deployment pre-launch testing), `dev` = staging/integration (protected, সবসময় deployable)।
    - `feature/<name>` — `dev` থেকে; অসম্পূর্ণ কাজ এখানে থাকে, `dev`-এ জমে না। `hotfix/<name>` — `main` থেকে; `main`-এ PR তারপর `dev`-এ back-merge।
    - **Branch by task, not by environment:** environment-ভিত্তিক পার্থক্য `APP_ENV` + env vars-এ; admin/team-only সুবিধা `internal` role-এ; shipped-but-dark feature `PlatformSetting`-ভিত্তিক feature flag-এ। Code `main`-এ disabled অবস্থায় যেতে পারে, কিন্তু unfinished code `dev`-এ যাবে না।
    - CI (`.github/workflows/ci.yml`): প্রতিটি PR-তে `vitest`, `lint`, `tsc` বাধ্যতামূলক।
@@ -93,7 +95,7 @@ VPS-এর RAM সাশ্রয় করতে একই **PGVector 18** Postgre
 
 সমস্ত ডোমেইন, সাবডোমেইন, ক্লিন URL রিডাইরেক্ট ও ইন্টারনাল রিরাইট [proxy.ts](file:///c:/Users/Night%20Fury/Programming/Projects/DriplareAI/proxy.ts) (Next.js Middleware + `clerkMiddleware`)-এর মাধ্যমে নিয়ন্ত্রিত হয় (`NEXT_PUBLIC_APP_DOMAIN ?? 'chatsfly.com'`):
 
-### ৫.১ প্রোডাকশন ডোমেইন ও সাবডোমেইন ম্যাপিং
+### ৫.১ Intended production domain mapping (বর্তমান deployment pre-launch test)
 
 | ডোমেইন | ভূমিকা | ব্রাউজার URL উদাহরণ | ইন্টারনাল Next.js রুট | বিশেষ আচরণ / রিডাইরেক্ট |
 | :--- | :--- | :--- | :--- | :--- |

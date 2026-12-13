@@ -1,5 +1,6 @@
 "use client";
 
+import { createElement } from "react";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check } from "lucide-react";
@@ -130,7 +131,7 @@ function TriggerOption({
   description: string;
   onSelect: (type: TriggerType) => void;
 }) {
-  const Icon = iconFor(spec.icon);
+  const icon = createElement(iconFor(spec.icon), { className: "h-3.5 w-3.5" });
 
   return (
     <button
@@ -151,7 +152,7 @@ function TriggerOption({
           selected ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"
         )}
       >
-        <Icon className="h-3.5 w-3.5" />
+        {icon}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
