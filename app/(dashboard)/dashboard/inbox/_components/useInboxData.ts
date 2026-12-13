@@ -10,7 +10,7 @@ import {
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
-interface UseInboxDataParams<TSession extends { sessionId: string }, TMessage, TIntegrationStatus> {
+interface UseInboxDataParams<TSession, TMessage, TIntegrationStatus> {
   chatbotId: string | null;
   selectedSession: string | null;
   messages: TMessage[];
@@ -19,7 +19,6 @@ interface UseInboxDataParams<TSession extends { sessionId: string }, TMessage, T
   setMessages: Dispatch<SetStateAction<TMessage[]>>;
   setIntegrationStatus: Dispatch<SetStateAction<TIntegrationStatus>>;
   setPlatforms: Dispatch<SetStateAction<string[]>>;
-  setSelectedSession: Dispatch<SetStateAction<string | null>>;
   setLoadingSessions: Dispatch<SetStateAction<boolean>>;
   setLoadingMessages: Dispatch<SetStateAction<boolean>>;
 }
@@ -45,17 +44,10 @@ export function useInboxData<
   setMessages,
   setIntegrationStatus,
   setPlatforms,
-  setSelectedSession,
   setLoadingSessions,
   setLoadingMessages,
 }: UseInboxDataParams<TSession, TMessage, TIntegrationStatus>): UseInboxDataReturn {
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  // Track selectedSession in a ref so the polling callback always sees the latest value
-  const selectedSessionRef = useRef(selectedSession);
-
-  useEffect(() => {
-    selectedSessionRef.current = selectedSession;
-  }, [selectedSession]);
 
   // ── Fetch Sessions ─────────────────────────────────────────────────────────
   const fetchSessions = useCallback(
@@ -76,16 +68,13 @@ export function useInboxData<
         setSessions((prev) => (JSON.stringify(prev) === JSON.stringify(list) ? prev : list));
         setIntegrationStatus(data.integration);
         setPlatforms(data.platforms ?? ["web", "facebook", "whatsapp", "instagram"]);
-        if (list.length > 0 && !selectedSessionRef.current) {
-          setSelectedSession(list[0].sessionId);
-        }
       } catch (err) {
         console.error("[fetchSessions]", err);
       } finally {
         if (!silent) setLoadingSessions(false);
       }
     },
-    [chatbotId, setSessions, setIntegrationStatus, setPlatforms, setSelectedSession, setLoadingSessions]
+    [chatbotId, setSessions, setIntegrationStatus, setPlatforms, setLoadingSessions]
   );
 
   // ── Fetch Messages ─────────────────────────────────────────────────────────
