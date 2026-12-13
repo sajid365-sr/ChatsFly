@@ -1,5 +1,9 @@
 import "dotenv/config"; // Explicitly load .env across all Next.js worker threads
+import { neonConfig } from "@neondatabase/serverless";
+import { PrismaNeon } from "@prisma/adapter-neon";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
+import ws from "ws";
 
 import { integrationEncryptionExtension } from "./db-encryption";
 
@@ -29,25 +33,19 @@ export function createBasePrismaClient(): PrismaClient {
 
   if (isNeon) {
     // Neon Serverless (Development / Preview) Setup
-    const { PrismaNeon } = require("@prisma/adapter-neon");
-    const ws = require("ws");
-    const { neonConfig } = require("@neondatabase/serverless");
-
     // Configure WebSocket globally on the neon driver
     neonConfig.webSocketConstructor = ws;
-    
+
     // Pass connectionString directly to PrismaNeon (Recommended approach)
     const adapter = new PrismaNeon({ connectionString: databaseUrl });
-    
-    return new PrismaClient({ adapter } as any);
+
+    return new PrismaClient({ adapter });
   } else {
     // Traditional Postgres (Hostinger VPS / Production) Setup
-    const { PrismaPg } = require("@prisma/adapter-pg");
-
     // Pass connectionString directly to PrismaPg (Recommended approach)
     const adapter = new PrismaPg({ connectionString: databaseUrl });
 
-    return new PrismaClient({ adapter } as any);
+    return new PrismaClient({ adapter });
   }
 }
 

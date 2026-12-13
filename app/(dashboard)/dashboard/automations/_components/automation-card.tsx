@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
+import { createElement } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowRight, Copy, MoreVertical, Pencil, Play, Trash2, Workflow } from "lucide-react";
 
@@ -49,7 +50,9 @@ export function AutomationCard({
   const isBn = i18n.language === "bn";
 
   const meta = statusMeta(automation.status);
-  const TriggerIcon = iconFor(triggerIcon(automation.trigger));
+  const triggerIconElement = createElement(iconFor(triggerIcon(automation.trigger)), {
+    className: "h-3.5 w-3.5",
+  });
   const detail = triggerDetail(automation.trigger, isBn);
   const isActive = automation.status === "active";
 
@@ -151,7 +154,7 @@ export function AutomationCard({
       <div className="space-y-2 rounded-xl border border-border/50 bg-muted/25 p-2.5">
         <div className="flex items-start gap-2">
           <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <TriggerIcon className="h-3.5 w-3.5" />
+            {triggerIconElement}
           </span>
           <div className="min-w-0">
             <p className="text-xs font-semibold leading-tight text-foreground">

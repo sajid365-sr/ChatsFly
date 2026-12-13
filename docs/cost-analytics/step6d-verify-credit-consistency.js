@@ -22,10 +22,12 @@
  *
  * চালানো:  node docs/cost-analytics/step6d-verify-credit-consistency.js
  */
-const fs = require("fs");
-const path = require("path");
-const os = require("os");
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..", "..");
 
 let failures = 0;
@@ -182,7 +184,7 @@ console.log("\n── ৪. tiers বনাম আসল deduction ──");
     "utf8"
   );
 
-  const { createJiti } = require("jiti");
+  const { createJiti } = await import("jiti");
   const jiti = createJiti(path.join(ROOT, "noop.js"), {
     alias: { "@": ROOT, "server-only": stub, "next/cache": nextCacheStub },
     interopDefault: true,

@@ -10,10 +10,12 @@
  *
  * Touches no database. Pure string/JSON logic.
  */
-const { z } = require("zod");
-const fs = require("fs");
-const path = require("path");
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..", "..");
 const wf = JSON.parse(
   fs.readFileSync(path.join(ROOT, "docs", "n8n-JSON", "Core-AI-Brain.json"), "utf8")

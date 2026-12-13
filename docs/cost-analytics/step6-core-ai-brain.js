@@ -13,10 +13,12 @@
  *
  * Idempotent: re-running this script on an already-migrated file is a no-op.
  */
-const fs = require("fs");
-const path = require("path");
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 
 // __dirname is docs/cost-analytics, so ".." lands on docs/
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FILE = path.join(__dirname, "..", "n8n-JSON", "Core-AI-Brain.json");
 const wf = JSON.parse(fs.readFileSync(FILE, "utf8"));
 const byName = (n) => wf.nodes.find((x) => x.name === n);

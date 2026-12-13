@@ -11,10 +11,12 @@
  *
  * DB শুধু **পড়া** হয় (admin-এর credit নিয়ম আনতে)।
  */
-const fs = require("fs");
-const path = require("path");
-const os = require("os");
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..", "..");
 const wf = JSON.parse(
   fs.readFileSync(path.join(ROOT, "docs", "n8n-JSON", "Core-AI-Brain.json"), "utf8")
@@ -214,7 +216,7 @@ if (fs.existsSync(envPath)) {
 
   let createJiti;
   try {
-    ({ createJiti } = require("jiti"));
+    ({ createJiti } = await import("jiti"));
   } catch {
     console.log("  ⚠️  jiti পাওয়া যায়নি — credit যাচাই বাদ দেওয়া হলো");
     return finish();

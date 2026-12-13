@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, type ElementType, type ReactNode } from "react";
+import Image from "next/image";
+import { createElement, useEffect, useMemo, useState, type ElementType, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CalendarDays,
@@ -85,10 +86,9 @@ function getPlatformIcon(platform: string): ElementType {
 }
 
 function PlatformBadge({ platform }: { platform: string }) {
-  const Icon = getPlatformIcon(platform);
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-xs font-semibold capitalize text-foreground">
-      <Icon className="h-3.5 w-3.5 text-primary" />
+      {createElement(getPlatformIcon(platform), { className: "h-3.5 w-3.5 text-primary" })}
       {platform}
     </span>
   );
@@ -97,9 +97,12 @@ function PlatformBadge({ platform }: { platform: string }) {
 function CustomerAvatar({ customer }: { customer: CustomerLead }) {
   if (customer.profilePhoto) {
     return (
-      <img
+      <Image
         src={customer.profilePhoto}
         alt={customer.guestName}
+        width={44}
+        height={44}
+        unoptimized
         className="h-11 w-11 rounded-full border border-border/50 object-cover"
       />
     );
