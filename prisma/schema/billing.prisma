@@ -8,6 +8,7 @@ model PaymentTransaction {
   userId        String
   packageId     String
   amount        Float
+  amountBdt     Decimal?  @db.Decimal(24, 8) // Exact BDT amount for Wallet transactions; amount is legacy Float.
   currency      String
   gateway       String
   paymentStatus String    @default("initiated")
@@ -48,6 +49,8 @@ model PaymentTransaction {
 
   user          User      @relation(fields: [userId], references: [userId], onDelete: Cascade)
   refundRequests RefundRequest[]
+  walletFundingLot WalletFundingLot?
+  walletRefundRequests WalletRefundRequest[]
 
   @@index([userId, createdAt])
   @@index([paymentStatus, createdAt])
@@ -195,11 +198,219 @@ model AIUsageLog {
   createdAt        DateTime   @default(now())
   user             User       @relation(fields: [userId], references: [userId], onDelete: Cascade)
   workspace        Workspace? @relation(fields: [workspaceId], references: [workspaceId], onDelete: SetNull)
+  walletSettlements WalletUsageSettlement[]
 
   @@index([userId, createdAt])
   @@index([chatbotId, createdAt])
   @@index([workspaceId, createdAt])
   @@index([channel])
   @@index([costSource, createdAt])
+  @@schema("billing")
+}
+
+model WalletAccount {
+  id                    String               @id @default(cuid())
+  userId                String?              @unique
+  currency              String               @default("BDT")
+  availableBalanceBdt   Decimal              @default(0) @db.Decimal(24, 8)
+  reservedBdt           Decimal              @default(0) @db.Decimal(24, 8)
+  status                String               @default("active")
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  user                  User?                @relation(fields: [userId], references: [userId], onDelete: SetNull)
+  ledgerEntries         WalletLedgerEntry[]
+  fundingLots           WalletFundingLot[]
+  reservations          WalletReservation[]
+  usageSettlements      WalletUsageSettlement[]
+  refundRequests        WalletRefundRequest[]
+
+  @@index([status, createdAt])
+  @@schema("billing")
+}
+
+model WalletLedgerEntry {
+  id                       String                 @id @default(cuid())
+  walletAccountId          String
+  eventType                String
+  amountBdt                Decimal                @db.Decimal(24, 8) // Signed change to available plus reserved funds.
+  availableBalanceAfterBdt Decimal                @db.Decimal(24, 8)
+  reservedBalanceAfterBdt  Decimal                @db.Decimal(24, 8)
+  idempotencyKey           String                 @unique
+  referenceType            String?
+  referenceId              String?
+  actorUserId              String?
+  description              String?
+  metadata                 Json?
+  createdAt                DateTime               @default(now())
+  walletAccount            WalletAccount          @relation(fields: [walletAccountId], references: [id], onDelete: Restrict)
+  fundingLot               WalletFundingLot?      @relation("FundingLotCredit")
+  usageSettlement          WalletUsageSettlement?
+  refundRequest            WalletRefundRequest?
+
+  @@index([walletAccountId, createdAt])
+  @@index([walletAccountId, eventType, createdAt])
+  @@index([referenceType, referenceId])
+  @@schema("billing")
+}
+
+model WalletFundingLot {
+  id                     String               @id @default(cuid())
+  walletAccountId        String
+  paymentTransactionId   String?              @unique
+  creditLedgerEntryId    String               @unique
+  sourceType             String
+  fundedBdt              Decimal              @db.Decimal(24, 8)
+  spentBdt               Decimal              @default(0) @db.Decimal(24, 8)
+  reservedBdt            Decimal              @default(0) @db.Decimal(24, 8)
+  refundedBdt            Decimal              @default(0) @db.Decimal(24, 8)
+  refundReservedBdt      Decimal              @default(0) @db.Decimal(24, 8)
+  refundable             Boolean              @default(false)
+  createdAt              DateTime             @default(now())
+  walletAccount          WalletAccount        @relation(fields: [walletAccountId], references: [id], onDelete: Restrict)
+  paymentTransaction     PaymentTransaction?  @relation(fields: [paymentTransactionId], references: [id], onDelete: SetNull)
+  creditLedgerEntry      WalletLedgerEntry    @relation("FundingLotCredit", fields: [creditLedgerEntryId], references: [id], onDelete: Restrict)
+  reservationAllocations WalletReservationAllocation[]
+  usageAllocations       WalletUsageFundingAllocation[]
+  refundRequests         WalletRefundRequest[]
+
+  @@index([walletAccountId, createdAt])
+  @@index([walletAccountId, refundable, createdAt])
+  @@schema("billing")
+}
+
+model WalletReservation {
+  id                String                 @id @default(cuid())
+  walletAccountId   String
+  amountBdt         Decimal                @db.Decimal(24, 8)
+  settledBdt        Decimal                @default(0) @db.Decimal(24, 8)
+  status            String                 @default("reserved")
+  idempotencyKey    String                 @unique
+  referenceType     String?
+  referenceId       String?
+  expiresAt         DateTime
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  walletAccount     WalletAccount          @relation(fields: [walletAccountId], references: [id], onDelete: Restrict)
+  allocations       WalletReservationAllocation[]
+  settlements       WalletUsageSettlement[]
+
+  @@index([walletAccountId, status, createdAt])
+  @@index([status, expiresAt])
+  @@schema("billing")
+}
+
+model WalletReservationAllocation {
+  id                  String          @id @default(cuid())
+  reservationId       String
+  fundingLotId        String
+  amountBdt           Decimal         @db.Decimal(24, 8)
+  consumedBdt         Decimal         @default(0) @db.Decimal(24, 8)
+  releasedBdt         Decimal         @default(0) @db.Decimal(24, 8)
+  reservation         WalletReservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  fundingLot          WalletFundingLot @relation(fields: [fundingLotId], references: [id], onDelete: Restrict)
+
+  @@unique([reservationId, fundingLotId])
+  @@index([fundingLotId])
+  @@schema("billing")
+}
+
+model WalletUsageSettlement {
+  id                    String           @id @default(cuid())
+  walletAccountId       String
+  reservationId         String?
+  ledgerEntryId         String?          @unique
+  aiUsageLogId          String?
+  workspaceId           String?
+  provider              String
+  modelId               String
+  runId                 String?
+  generationId          String?
+  idempotencyKey        String           @unique
+  inputTokens           Int              @default(0)
+  outputTokens          Int              @default(0)
+  cachedInputTokens     Int              @default(0)
+  reasoningTokens       Int              @default(0)
+  providerCostUsd       Decimal          @db.Decimal(24, 12)
+  fxRateBdtPerUsd       Decimal          @db.Decimal(14, 6)
+  markupPercent         Decimal          @db.Decimal(7, 4)
+  providerCostBdt       Decimal          @db.Decimal(24, 8)
+  markupBdt             Decimal          @db.Decimal(24, 8)
+  billedAmountBdt       Decimal          @db.Decimal(24, 8)
+  costSource            String
+  status                String           @default("settled")
+  createdAt             DateTime         @default(now())
+  settledAt             DateTime?
+  walletAccount         WalletAccount    @relation(fields: [walletAccountId], references: [id], onDelete: Restrict)
+  reservation           WalletReservation? @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+  ledgerEntry           WalletLedgerEntry? @relation(fields: [ledgerEntryId], references: [id], onDelete: SetNull)
+  aiUsageLog            AIUsageLog?      @relation(fields: [aiUsageLogId], references: [id], onDelete: SetNull)
+  fundingAllocations  WalletUsageFundingAllocation[]
+
+  @@index([walletAccountId, createdAt])
+  @@index([workspaceId, createdAt])
+  @@index([costSource, createdAt])
+  @@index([runId])
+  @@index([generationId])
+  @@schema("billing")
+}
+
+model WalletUsageFundingAllocation {
+  id            String                 @id @default(cuid())
+  settlementId  String
+  fundingLotId  String
+  amountBdt     Decimal                @db.Decimal(24, 8)
+  settlement    WalletUsageSettlement  @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  fundingLot    WalletFundingLot       @relation(fields: [fundingLotId], references: [id], onDelete: Restrict)
+
+  @@unique([settlementId, fundingLotId])
+  @@index([fundingLotId])
+  @@schema("billing")
+}
+
+model WalletRefundRequest {
+  id                      String               @id @default(cuid())
+  walletAccountId         String
+  fundingLotId            String
+  paymentTransactionId    String?
+  refundLedgerEntryId     String?              @unique
+  requestedByUserId       String?
+  reviewedByUserId        String?
+  amountRequestedBdt      Decimal              @db.Decimal(24, 8)
+  amountApprovedBdt       Decimal?             @db.Decimal(24, 8)
+  status                  String               @default("requested")
+  reason                  String
+  adminNote               String?
+  executionMode           String?
+  externalReference       String?
+  evidence                Json?
+  failureReason           String?
+  idempotencyKey          String?              @unique
+  requestedAt             DateTime             @default(now())
+  reviewedAt              DateTime?
+  completedAt             DateTime?
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @updatedAt
+  walletAccount           WalletAccount        @relation(fields: [walletAccountId], references: [id], onDelete: Restrict)
+  fundingLot              WalletFundingLot      @relation(fields: [fundingLotId], references: [id], onDelete: Restrict)
+  paymentTransaction      PaymentTransaction?  @relation(fields: [paymentTransactionId], references: [id], onDelete: SetNull)
+  refundLedgerEntry       WalletLedgerEntry?    @relation(fields: [refundLedgerEntryId], references: [id], onDelete: SetNull)
+
+  @@index([walletAccountId, status, createdAt])
+  @@index([fundingLotId, status])
+  @@index([paymentTransactionId])
+  @@schema("billing")
+}
+
+model WalletPricingRevision {
+  id                 String   @id @default(cuid())
+  fxRateBdtPerUsd    Decimal  @db.Decimal(14, 6)
+  markupPercent      Decimal  @db.Decimal(7, 4)
+  effectiveAt        DateTime @default(now())
+  changedByUserId    String?
+  changeReason       String?
+  createdAt          DateTime @default(now())
+
+  @@index([effectiveAt])
+  @@index([createdAt])
   @@schema("billing")
 }
