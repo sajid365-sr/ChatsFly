@@ -15,7 +15,6 @@ import {
   fetchFacebookConversationPage,
   type FacebookConversationMessage,
 } from "@/lib/services/facebook";
-import { getActionCredits } from "@/lib/ai/credit-resolver";
 import { redactConversationPersonalData } from "@/lib/ai/auto-train-evidence";
 import {
   getConversationDateBounds,
@@ -74,7 +73,6 @@ const MAX_JOB_TRANSCRIPT_CHARS = 40_000;
 const RUN_DETAILS_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const LEASE_MS = 8 * 60 * 1000;
 const FACEBOOK_ALIASES = ["facebook", "n8n_facebook"];
-const AUTO_TRAIN_FEE = getActionCredits("auto_train");
 const developmentWorkers = new Set<string>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -171,10 +169,6 @@ function buildFacebookTranscript(messages: FacebookConversationMessage[], pageId
       `${message.from?.id === pageId ? "Owner" : "Customer"}: ${redactConversationPersonalData(message.message ?? "")}`
     )
     .join("\n");
-}
-
-function evidenceHash(quote: string): string {
-  return createHash("sha256").update(quote.trim()).digest("hex");
 }
 
 async function getSourceIntegration(selection: ConversationLearningSelection) {
@@ -329,7 +323,7 @@ async function processConversationBatch(
   };
 }
 
-async function finishJob(job: LearningJob, state: LearningState, drafts: AutoTrainDrafts, agentNames: Map<string, string>) {
+async function finishJob(job: LearningJob, state: LearningState, drafts: AutoTrainDrafts) {
   const allDrafts = drafts;
   const answerDraftCount = allDrafts.faqs.length + allDrafts.sampleReplies.length;
   const contentDraftCount = allDrafts.content.length;
@@ -418,69 +412,26 @@ async function finishJob(job: LearningJob, state: LearningState, drafts: AutoTra
       return duplicateOf ? { ...item, duplicateOf } : item;
     }),
   };
-  const user = await db.user.findUnique({ where: { userId: job.userId }, select: { creditsBalance: true } });
-  if (!user || user.creditsBalance < AUTO_TRAIN_FEE) {
-    const failed = await db.conversationLearningJob.updateMany({
-      where: { id: job.id, status: "running" },
-      data: { status: "failed", error: "Insufficient credits", drafts: reviewed, state, lockedUntil: null },
-    });
-    if (failed.count !== 1) return;
-    await db.conversationLearningRun.update({
-      where: { id: job.id },
-      data: { ...runSummary, status: "failed", error: "Insufficient credits", details: { drafts: { ...reviewed, runId: job.id } } },
-    });
-    return;
-  }
+  const evidenceProofs = [...reviewed.faqs, ...reviewed.sampleReplies, ...reviewed.content]
+    .flatMap((draft) => draft.evidence ? [{
+      hash: createHash("sha256").update(draft.evidence.quote.trim()).digest("hex"),
+      platform: draft.evidence.platform,
+      label: draft.evidence.label,
+      ...(draft.evidence.agentName ? { agentName: draft.evidence.agentName } : {}),
+    }] : []);
+  const runDetails = {
+    drafts: { ...reviewed, runId: job.id },
+    evidenceProofs,
+  };
 
-  let charged = false;
+  let finalized = false;
   try {
-    charged = await db.$transaction(async (transaction) => {
+    finalized = await db.$transaction(async (transaction) => {
       const currentJob = await transaction.conversationLearningJob.findFirst({
         where: { id: job.id, status: "running" },
         select: { id: true },
       });
       if (!currentJob) return false;
-      const debit = await transaction.user.updateMany({
-        where: { userId: job.userId, creditsBalance: { gte: AUTO_TRAIN_FEE } },
-        data: {
-          creditsBalance: { decrement: AUTO_TRAIN_FEE },
-          creditsUsedThisCycle: { increment: AUTO_TRAIN_FEE },
-        },
-      });
-      if (debit.count !== 1) return false;
-      const selections = readSelections(job.selections);
-      await transaction.creditTransaction.create({
-        data: {
-          userId: job.userId,
-          chatbotId: selections[0]?.agentId,
-          action_type: "auto_train",
-          model_tier: null,
-          credits_spent: AUTO_TRAIN_FEE,
-          metadata: {
-            runId: job.id,
-            status: "ready",
-            workspaceId: job.workspaceId,
-            sources: selections.map((selection) => ({
-              ...selection,
-              agentName: agentNames.get(selection.agentId) ?? "AI Agent",
-            })),
-            transcriptCount: state.transcriptCount,
-            failedSources: state.failures.length,
-            truncatedSources: state.truncatedSources,
-            evidenceProofs: [...reviewed.faqs, ...reviewed.sampleReplies, ...reviewed.content]
-              .flatMap((draft) => draft.evidence ? [{
-                hash: evidenceHash(draft.evidence.quote),
-                platform: draft.evidence.platform,
-                label: draft.evidence.label,
-                ...(draft.evidence.agentName ? { agentName: draft.evidence.agentName } : {}),
-              }] : []),
-            draftCounts: {
-              answers: reviewed.faqs.length + reviewed.sampleReplies.length,
-              content: reviewed.content.length,
-            },
-          },
-        },
-      });
       const completed = await transaction.conversationLearningJob.updateMany({
         where: { id: job.id, status: "running" },
         data: {
@@ -498,7 +449,7 @@ async function finishJob(job: LearningJob, state: LearningState, drafts: AutoTra
         where: { id: job.id },
         data: {
           ...runSummary,
-          details: { drafts: { ...reviewed, runId: job.id } },
+          details: runDetails,
           error: state.failures.length ? "Some selected sources could not be read." : null,
         },
       });
@@ -508,18 +459,7 @@ async function finishJob(job: LearningJob, state: LearningState, drafts: AutoTra
     console.error("[CONVERSATION_LEARNING_FINALIZE]", { jobId: job.id, error });
     throw error;
   }
-  if (!charged) {
-    const failed = await db.conversationLearningJob.updateMany({
-      where: { id: job.id, status: "running" },
-      data: { status: "failed", error: "Insufficient credits", drafts: reviewed, state, lockedUntil: null },
-    });
-    if (failed.count === 1) {
-      await db.conversationLearningRun.update({
-        where: { id: job.id },
-        data: { ...runSummary, status: "failed", error: "Insufficient credits", details: { drafts: { ...reviewed, runId: job.id } } },
-      });
-    }
-  }
+  if (!finalized) return;
 }
 
 async function processJob(job: LearningJob): Promise<void> {
@@ -637,7 +577,7 @@ async function processJob(job: LearningJob): Promise<void> {
   }
 
   if (transcripts.length === 0) {
-    await finishJob(job, state, drafts, agentNames);
+    await finishJob(job, state, drafts);
     return;
   }
   const extracted = await parseConversationsToDrafts(transcripts, {
@@ -646,7 +586,7 @@ async function processJob(job: LearningJob): Promise<void> {
     requireEvidence: true,
     throwOnFailure: true,
   });
-  await finishJob(job, state, extracted, agentNames);
+  await finishJob(job, state, extracted);
 }
 
 export async function processConversationLearningJobs(jobId?: string): Promise<{ processed: number; failed: number }> {

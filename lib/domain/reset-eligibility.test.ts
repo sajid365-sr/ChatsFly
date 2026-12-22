@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -273,67 +273,11 @@ describe("isResetEligible — মেয়াদ শেষ (১৫.৭)", () => 
   });
 });
 
-describe("reset-credits route tripwire", () => {
-  /**
-   * ⚠️ একটি pure ফাংশনের unit test এমন একটি route-কে ধরতে পারে না যেটি হঠাৎ
-   *    তাকে **ডাকা বন্ধ** করে দিল। আর ঠিক সেটাই এখানে সবচেয়ে বিপজ্জনক
-   *    রিগ্রেশন: নিয়মটি ফাইলে থাকবে, টেস্ট সব পাস করবে, আর cron আবার আগের
-   *    মতোই সবাইকে দিতে থাকবে। তাই route-এর নিজের এক লাইন পড়ে নিশ্চিত করা হয়
-   *    যে সিদ্ধান্তটি দরজার বাইরে নেওয়া হয়নি।
-   *
-   * (`plan-revenue.test.ts`-এর tripwire-এর আয়না — সেটি behaviour দিয়ে একটি
-   * ডিলিট-করা টেবিলের ফেরা ধরে, এখানে behaviour দিয়ে ধরা অসম্ভব, কারণ
-   * অনুপস্থিত একটি call-এর কোনো ফলাফলই নেই।)
-   */
-  const routeSource = readFileSync(
-    fileURLToPath(new URL("../../app/api/cron/reset-credits/route.ts", import.meta.url)),
-    "utf8"
-  );
-
-  it("decides eligibility through `isResetEligible`", () => {
-    expect(routeSource).toContain("isResetEligible");
-    expect(routeSource).toMatch(/isResetEligible\(\{/);
-  });
-
-  it("🔴 selects `planExpiresAt` — নইলে মেয়াদ-নিয়মটি নীরবে মরে যায়", () => {
-    // ⚠️ **এই ফাইলটির সবচেয়ে মূল্যবান assertion।** `plan_expired` নিয়মটি
-    //    `isResetEligible`-এ বসিয়ে দিলেই যথেষ্ট নয়: route যদি `planExpiresAt`
-    //    **select না করে**, তবে প্রতিটি user `undefined` নিয়ে আসে, অর্থাৎ
-    //    `null`-এর মতো আচরণ করে ("মেয়াদ নেই") — আর নিয়মটি কখনোই চলে না।
-    //
-    //    বিপদটি এই যে ফলটি **সঠিক দেখায়**: cron চলে, `granted` সংখ্যা ঠিক,
-    //    কোনো error নেই — কেবল ছিদ্রটি খোলা রয়ে যায়। আর প্রোডাকশনে cron
-    //    চলে না (TASK-22), তাই মানুষের চোখেও ধরা পড়ত না।
-    const selectStart = routeSource.indexOf("select: {");
-    const selectBlock = routeSource.slice(selectStart, routeSource.indexOf("});", selectStart));
-
-    expect(selectBlock).toContain("planExpiresAt");
-    // প্যারামিটার হিসেবেও পাঠানো হচ্ছে — select করা আর পাঠানো আলাদা দুটি কাজ
-    expect(routeSource).toMatch(/planExpiresAt:\s*user\.planExpiresAt/);
-  });
-
-  it("never writes a balance outside the eligible branch", () => {
-    // সবচেয়ে ছোট, সবচেয়ে শক্ত assertion: `granted++` ঠিক একবার, এবং সেটি
-    // `continue` দিয়ে skip করার পরে — অর্থাৎ একটি skip কখনোই credit দেয় না।
-    expect(routeSource.match(/granted\+\+/g)?.length).toBe(1);
-    expect(routeSource).toContain("if (!eligible)");
-  });
-
-  it("keeps the balance untouched when it skips", () => {
-    // skip শাখায় কেবল ঘড়িটাই বদলায় — ব্যালান্স শূন্য করা ধ্বংসাত্মক ও
-    // অপ্রয়োজনীয় দুটোই (১৫.৬ paused bot দিয়েই সেবা বন্ধ করে)।
-    //
-    // ⚠️ সীমাটি **`continue;`-এ**, `granted++`-এ নয়। দুই শাখারই `db.user.update({`
-    //    আছে, তাই `granted++` পর্যন্ত টুকরো নিলে তার ভেতরে *eligible* শাখার
-    //    write-ও পড়ে যেত (`creditsBalance: newBalance`) — আর তাহলে assertionটি
-    //    ঠিক সেই জিনিসটাই খুঁজে পেত যা সে খুঁজছে না বলে দাবি করছে। অর্থাৎ test
-    //    পাস করত না, কিন্তু ভুল কারণে নয়: দাবিটাই ভুল টুকরোর উপর করা হত।
-    const skipStart = routeSource.indexOf(
-      "db.user.update({",
-      routeSource.indexOf("if (!eligible)")
+describe("retired credit reset route", () => {
+  it("does not expose the legacy reset endpoint", () => {
+    const routePath = fileURLToPath(
+      new URL("../../app/api/cron/reset-credits/route.ts", import.meta.url),
     );
-    const skipBranch = routeSource.slice(skipStart, routeSource.indexOf("continue;", skipStart));
-    expect(skipBranch).toContain("creditsResetDate");
-    expect(skipBranch).not.toContain("creditsBalance");
+    expect(existsSync(routePath)).toBe(false);
   });
 });

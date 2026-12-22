@@ -8,28 +8,9 @@ import { callModel } from "@/lib/ai/gateway";
 import { aiErrorResponse } from "@/lib/ai/gateway-http";
 import { getDisplayModelLabel, getLiveChatModels, getOpenRouterModel, isInternalOnlyModelId } from "@/lib/ai/chat-models";
 import { canUseInternalModels } from "@/lib/core/internal-access";
-import { checkProModeAccess, toDeniedResponse } from "@/lib/ai/plan-model-access";
-import type { Region } from "@/lib/core/region";
-import { getModelTier } from "@/lib/domain/credit-config";
-import { resolveCompareCredits } from "@/lib/ai/credit-resolver";
 import { logAiUsage } from "@/lib/ai/usage-logger";
 import { MAX_COMPARE_MODELS, MIN_COMPARE_MODELS } from "@/lib/domain/compare-config";
 import { withAgentInstructions, withWorkspaceAIRules } from "@/lib/ai/workspace-prompt";
-
-/**
- * Compare-এর credit ভাগ।
- *
- * ⚠️ তুলে নেওয়া মোট credit আর ভাগগুলোর যোগফল **হুবহু** সমান হতে হবে, নইলে
- *    usage log-এ মডেলপ্রতি খরচের যোগফল আর `creditTransaction`-এর অঙ্ক মিলত না
- *    — আর cost analytics-এ গরমিল দেখা দিত। তাই `Math.ceil`/`Math.floor` জোড়ার
- *    বদলে ভাগশেষগুলো প্রথম কয়েকটা মডেলে এক একটা করে বসানো হয়।
- */
-function splitCredits(total: number, parts: number): number[] {
-  const per = Math.floor(total / parts);
-  const remainder = total - per * parts;
-
-  return Array.from({ length: parts }, (_, i) => per + (i < remainder ? 1 : 0));
-}
 
 /**
  * দেহ থেকে মডেলের তালিকা বের করা।
@@ -107,26 +88,7 @@ export async function POST(
       return NextResponse.json({ error: "Bot not found" }, { status: 404 });
     }
 
-    const user = await db.user.findUnique({ where: { userId }, select: { plan: true, region: true, creditsBalance: true } });
-    if (!user) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
-    }
-
-    // ── Plan gate ────────────────────────────────────────────────────────────
-    // ⚠️ এই রুটটা স্বভাবতই Pro: মডেলের id সোজা ক্লায়েন্টের body থেকে আসে,
-    //    ড্যাশবোর্ডের preset থেকে নয়। অর্থাৎ এখানে merchant নিজেই ঠিক করেন
-    //    কোন মডেল চলবে — আর "নিজে মডেল বাছা"-টাই Pro মোডের সংজ্ঞা। তাই এখানে
-    //    `promptMode` দেখার কিছু নেই: এই সুবিধাটা পেতেই plan-এ Pro থাকতে হবে।
-    //
-    //    ক্লায়েন্টের body-তে ভরসা না করে এখানে যাচাই করা অপরিহার্য — curl দিয়ে
-    //    যেকোনো চারটা মডেল পাঠানো যেত, আর response-টা ফেরতও আসত।
     const internalModelAccess = await canUseInternalModels();
-    const denied = internalModelAccess
-      ? null
-      : toDeniedResponse(
-          checkProModeAccess(user.plan, (user.region || "bd") as Region)
-        );
-    if (denied) return denied;
 
     // ⚠️ মডেল-তালিকা ও preset DB থেকে **একবারই** পড়া হয়, তারপর শুধু ব্যবহার।
     //    আগে `getOpenRouterModel` দুইবার ডাকা হত — একই ইনপুট, একই কল।
@@ -147,18 +109,6 @@ export async function POST(
         },
         { status: 403 }
       );
-    }
-
-    // ⚠️ `credit-resolver.ts` থেকে — admin override ও টেস্ট গুণক দুটোই ভেতরে
-    const creditsRequired = (await resolveCompareCredits(modelIds)).credits;
-
-    if (user.creditsBalance < creditsRequired) {
-      return NextResponse.json({
-        error: "Insufficient credits. Please upgrade.",
-        code: "INSUFFICIENT_CREDITS",
-        credits_required: creditsRequired,
-        credits_balance: user.creditsBalance,
-      }, { status: 402 });
     }
 
     // 2. Find or Create Chat Session in the database
@@ -251,9 +201,7 @@ export async function POST(
           chatbotId: bot.chatbotId,
           workspaceId: bot.workspaceId || undefined,
           sessionId,
-          // ⚠️ One usage row per model is written further down, with the shared
-          //    credit split across them. Letting the gateway log as well would
-          //    double every row and drop the credit split.
+          // One usage row per selected model is written below.
           skipLogging: true,
         })
           .then((res) => ({ content: res.text, usage: res.usage }))
@@ -296,33 +244,9 @@ export async function POST(
       )
     );
 
-    await db.$transaction([
-      db.user.update({
-        where: { userId },
-        data: {
-          creditsBalance:       { decrement: creditsRequired },
-          creditsUsedThisCycle: { increment: creditsRequired },
-        },
-      }),
-      db.creditTransaction.create({
-        data: {
-          userId,
-          chatbotId,
-          action_type:   "compare",
-          model_tier:    null,
-          credits_spent: creditsRequired,
-          metadata: {
-            models: results.map((r) => ({ model: r.modelId, tier: getModelTier(r.modelId) })),
-            modelCount: results.length,
-            is_test_chat: true,
-          },
-        },
-      }),
-    ]);
-
-    // Fire-and-forget usage logs — মডেলপ্রতি একটা, credit ভাগ করা
-    const creditShares = splitCredits(creditsRequired, results.length);
-    results.forEach((r, i) => {
+    // The Wallet Gateway already settles each model attempt; keep the legacy
+    // analytics log for usage visibility without recording credit deductions.
+    results.forEach((r) => {
       logAiUsage({
         task: "compare",
         workspaceId: bot.workspaceId || undefined,
@@ -333,7 +257,7 @@ export async function POST(
         promptTokens: r.promptTokens,
         completionTokens: r.completionTokens,
         userId,
-        creditsDeducted: creditShares[i],
+        creditsDeducted: 0,
       }).catch((err) => console.error(`[COMPARE_LOG_USAGE_ERROR] ${r.modelId}`, err));
     });
 

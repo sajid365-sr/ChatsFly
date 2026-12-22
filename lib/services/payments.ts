@@ -160,9 +160,6 @@ export async function finalizePayment(args: FinalizePaymentArgs) {
         transaction,
       });
 
-      // Award referral reward if this user was referred
-      const { awardReferralReward } = await import("@/lib/core/auth");
-      await awardReferralReward(resolvedUserId);
     }
   }
 

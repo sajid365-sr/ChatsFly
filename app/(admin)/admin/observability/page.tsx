@@ -36,7 +36,8 @@ interface ObservabilityApiResponse extends ObservabilityReport {
  * ── Honesty rules this page is built on ──────────────────────────────────────
  *   • A missing measurement renders as "—", never as 0.
  *   • A rate with no denominator renders as "—", never as 0%.
- *   • A workspace whose plan price is unknown shows *why*, not a margin.
+ *   • Provider cost and settled Wallet billing are shown separately; plan price
+ *     is not used as a proxy for revenue.
  *   • Fallback is labelled a fallback rate, never a success rate — a failed call
  *     writes no row, so success cannot be computed from this table at all.
  *

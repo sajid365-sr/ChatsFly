@@ -4,7 +4,6 @@ import { db } from "@/lib/core/db";
 import { getOwnedChatbot } from "@/lib/domain/chatbot-access";
 import { toPublicIntegration } from "@/lib/domain/integration-config";
 import { canAddIntegration } from "@/lib/domain/usage-limit";
-import { startTrialIfEligible } from "@/lib/domain/trial";
 
 /**
  * The one connect route every platform without an OAuth flow of its own goes
@@ -16,11 +15,8 @@ import { startTrialIfEligible } from "@/lib/domain/trial";
  *   1. Ownership — the path carries only a `chatbotId`, so without this any
  *      signed-in user could write an integration config, tokens included, onto
  *      another merchant's chatbot.
- *   2. Entitlement — until ১৫.৩ this route skipped `canAddIntegration`, which
- *      the seven dedicated routes (facebook / instagram / whatsapp / …) all
- *      call. That left a plan gate on every channel **except** the one that
- *      accepts an arbitrary slug, i.e. exactly the door that did not need to be
- *      picked: a free-tier merchant could POST `whatsapp` and be connected.
+ *   2. Account existence — the plan-based channel and integration limits have
+ *      been retired; ownership remains the security boundary.
  */
 export async function POST(
   req: Request,
@@ -45,8 +41,7 @@ export async function POST(
       return NextResponse.json({ error: "platform is required" }, { status: 400 });
     }
 
-    // Ownership must run before the limit check: canAddIntegration counts
-    // integrations on the URL's chatbotId, which is not scoped to this user.
+    // Ownership must run before writing to the URL's chatbotId.
     const bot = await getOwnedChatbot(userId, chatbotId);
     if (!bot) {
       return NextResponse.json({ error: "Chatbot not found" }, { status: 404 });
@@ -75,27 +70,6 @@ export async function POST(
         config,
       },
     });
-
-    // ── Free trial (১৫.৬) ────────────────────────────────────────────────────
-    //
-    // প্রথম সত্যিকারের channel connect = trial শুরু (sign-up-এ নয়)। এই route-টিই
-    // একমাত্র জায়গা যেখানে **channel connect সত্যিই ঘটে**, তাই দ্বিতীয় দরজা
-    // খোলা হলো না — নইলে কোনো একটি চ্যানেল trial-এর হিসাব এড়িয়ে যেত।
-    //
-    // ⚠️ ইচ্ছাকৃতভাবে **সফল upsert-এর পরে** ও নিজের try/catch-এ: connect-টি
-    //    merchant-এর আসল কাজ, আর trial তার একটি bonus। trial-এর হিসাবে কোনো
-    //    সমস্যা হলেও সংযোগটি থাকবে (নইলে "Facebook connect হয়েছে কি না" প্রশ্নের
-    //    উত্তর একটি credit-হিসাবের উপর ঝুলে থাকত)।
-    try {
-      const trial = await startTrialIfEligible(userId, slug);
-      if (trial.started) {
-        console.log(
-          `[TRIAL_START] ${userId} via ${slug} → ends ${trial.endsAt.toISOString()} (${trial.days}d)`
-        );
-      }
-    } catch (trialError) {
-      console.error("[TRIAL_START]", trialError);
-    }
 
     // The upsert wrote `config` from the request body, so an unsanitised
     // response would hand the caller back the very tokens it just submitted.

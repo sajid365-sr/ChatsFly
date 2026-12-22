@@ -1,0 +1,35 @@
+{
+  "eyebrow": "PAYG Wallet",
+  "title": "AI usage",
+  "description": "Wallet spend, সাম্প্রতিক AI usage এবং available balance কতদিন চলতে পারে তা দেখুন।",
+  "topUp": "Wallet top-up করুন",
+  "loading": "Wallet usage লোড হচ্ছে…",
+  "loadError": "Wallet usage লোড করা যায়নি।",
+  "walletSuspended": "Wallet usage স্থগিত আছে। ভুল মনে হলে Admin-এর সঙ্গে যোগাযোগ করুন।",
+  "lowBalance": "বর্তমান spend rate অনুযায়ী available balance পাঁচ দিন বা তার কম চলতে পারে। AI request বন্ধ হওয়ার আগে top-up করুন।",
+  "windowLabel": "শেষ {{days}} দিন",
+  "metrics": {
+    "available": "Available balance",
+    "reserved": "Reserved balance",
+    "usageSpend": "AI usage spend",
+    "dailyAverage": "গড় দৈনিক spend"
+  },
+  "spendTrendTitle": "দৈনিক AI spend",
+  "spendTrendDescription": "শেষ {{days}} দিনের সম্পন্ন usage charge।",
+  "noUsage": "এই সময়ে কোনো settled AI usage নেই।",
+  "runwayTitle": "Wallet কতদিন চলবে",
+  "runwayDescription": "শেষ ৩০ দিনের গড় দৈনিক spend-এর ভিত্তিতে projection।",
+  "runwayUnknown": "পর্যাপ্ত তথ্য নেই",
+  "runwayDays": "{{days}} দিন",
+  "runwayNote": "Usage পরিবর্তনের সঙ্গে এই অনুমান বদলাবে এবং ভবিষ্যৎ provider availability নিশ্চিত করে না।",
+  "manageWallet": "Wallet পরিচালনা করুন",
+  "recentUsageTitle": "সাম্প্রতিক AI usage",
+  "recentUsageDescription": "শেষ ৩০ দিনের সর্বশেষ settled AI request।",
+  "tokenUsage": "{{input}} input · {{output}} output token",
+  "settled": "Settled",
+  "costSources": {
+    "provider_reported": "Provider reported",
+    "estimated": "Estimated",
+    "reconciled": "Admin reconciled"
+  }
+}

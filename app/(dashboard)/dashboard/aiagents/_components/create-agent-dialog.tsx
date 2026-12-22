@@ -17,23 +17,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useWorkspace } from "@/components/workspace-provider";
 
-/**
- * The quality tier a freshly created agent starts on.
- *
- * Deliberately the cheapest tier. A brand-new user has not described their
- * business yet, so picking a heavier model for them would be a guess that
- * quietly spends their credits. They raise it in Setup's AI Model tab,
- * where the credit cost of each tier sits next to the choice — which is
- * also why this dialog never asks for a model.
- */
+/** The model tier a newly created agent starts on. */
 const DEFAULT_CREATE_TIER = "fast";
 
 interface CreateAgentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Agents already created, and the plan's cap. Used for the quota hint. */
+  /** Number of agents already created. */
   used?: number;
-  /** `null` / `undefined` means the plan has no cap (Enterprise). */
+  /** Optional cap, omitted for PAYG accounts. */
   limit?: number | null;
 }
 
@@ -104,8 +96,6 @@ export function CreateAgentDialog({
       const data = await res.json().catch(() => null);
 
       if (!res.ok) {
-        // A 403 here is the plan limit, not a bug — show it in place so the
-        // user can act on it (upgrade) instead of hunting a toast.
         const message =
           data?.error ||
           t("create_dialog.error_generic", "Failed to create the agent. Please try again.");

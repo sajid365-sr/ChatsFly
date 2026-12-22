@@ -1,331 +1,243 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { motion } from "framer-motion";
+import { ArrowDownLeft, Loader2, Wallet as WalletIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { usePricing, useRegion } from "@/components/region-provider";
-import type { PlanConfig } from "@/lib/domain/plan-config";
-import {
-  normalizeCycle,
-  type BillingCycle,
-} from "@/lib/domain/billing-cycle";
-import DowngradeWarningModal, {
-  type DowngradePreviewData,
-} from "@/components/modals/downgrade-warning-modal";
 
-import { ScheduledDowngradeBanner } from "./_components/ScheduledDowngradeBanner";
-import { CurrentPlanBadge } from "./_components/CurrentPlanBadge";
-import { PricingCards } from "./_components/PricingCards";
-import { TopUpCards } from "./_components/TopUpCards";
-import { CycleToggle } from "./_components/CycleToggle";
-import { CouponField } from "./_components/CouponField";
-import { ApplyImmediatelyModal } from "./_components/ApplyImmediatelyModal";
-import { PaymentTrustBanner } from "@/components/pricing/PaymentTrustBanner";
-import { PLAN_HIERARCHY, PLAN_ICONS } from "./_components/constants";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
-interface UsageData {
-  plan?: string;
-  scheduledDowngradePlan?: string | null;
-  scheduledDowngradeAt?: string | null;
+interface WalletLedgerEntry {
+  id: string;
+  eventType: string;
+  amountBdt: string;
+  availableBalanceAfterBdt: string;
+  description: string | null;
+  createdAt: string;
 }
 
-export default function Payment() {
-  const { t } = useTranslation("payment");
-  const { config: regionConfig } = useRegion();
-  // ⚠️ `getPlansForRegion()` **নয়** — override বসানো তালিকা context থেকে,
-  //    নইলে admin-এর বদলানো দাম এই পর্দায় পৌঁছাত না।
-  const { plans } = usePricing();
+interface WalletResponse {
+  availableBalanceBdt: string;
+  reservedBdt: string;
+  currency: "BDT";
+  ledgerEntries: WalletLedgerEntry[];
+}
 
-  // ⚠️ `/pricing`-এর "Choose plan — বার্ষিক" বাটন `?cycle=yearly` নিয়ে আসে।
-  //    প্রাথমিক মানটি তাই URL থেকে, আর অজানা/টাইপো মান মাসিক-ই থাকে
-  //    (`normalizeCycle`) — কারণ বার্ষিক ধরে নিলে একটি ৳৯৯৯-এর পেমেন্ট ৩৬৫
-  //    দিনের মেয়াদ দিত।
-  const searchParams = useSearchParams();
-  const [cycle, setCycle] = useState<BillingCycle>(() =>
-    normalizeCycle(searchParams.get("cycle"))
+export default function PaymentPage() {
+  const { t, i18n } = useTranslation("payment");
+  const [amount, setAmount] = useState("500");
+  const [wallet, setWallet] = useState<WalletResponse | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const formatter = useMemo(
+    () =>
+      new Intl.NumberFormat(i18n.language === "bn" ? "bn-BD" : "en-BD", {
+        style: "currency",
+        currency: "BDT",
+        minimumFractionDigits: 2,
+      }),
+    [i18n.language]
   );
 
-  const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
-  const [usage, setUsage] = useState<UsageData | null>(null);
-  const [isCancellingDowngrade, setIsCancellingDowngrade] = useState(false);
-  const [isApplyingDowngrade, setIsApplyingDowngrade] = useState(false);
-  const [isApplyConfirmOpen, setIsApplyConfirmOpen] = useState(false);
-  // কুপন কোড — checkout-এ লেখা হয়, যাচাই হয় server-এ, আর **কখনো** localStorage-এ
-  // রাখা হয় না (কেন, তা `CouponField`-এর মন্তব্যে)।
-  const [couponCode, setCouponCode] = useState("");
-
-  // ⚠️ কুপন-ঘরকে জানাতে হবে **কোনটি** কেনা হচ্ছে, কারণ ছাড়ের অঙ্ক তার উপর
-  //    নির্ভর করে (`appliesTo` = plan / topup, প্রতি plan-এ আলাদা দাম)। একমাত্র
-  //    নির্ভরযোগ্য সূত্র `/pricing`-এর পাঠানো `?plan=` — নইলে আমরা অনুমান
-  //    করতাম, আর ভুল অনুমানে একটি **মিথ্যা দাম** দেখাতাম। অনুমান না করে `null`
-  //    পাঠানো হয়, আর ঘরটি তখন সৎভাবে বলে "checkout-এ যাচাই হবে"।
-  const targetPlan = plans.find((p) => p.key === searchParams.get("plan"));
-  // নেগোসিয়েটেড tier-এর দাম নেই, তাই preview-ও নেই (`charge`-route 403 দেয়)।
-  const previewPackageId =
-    targetPlan && !targetPlan.contact ? `${targetPlan.key}_bdt` : null;
-
-  // Downgrade modal state
-  const [isDowngradeModalOpen, setIsDowngradeModalOpen] = useState(false);
-  const [downgradePreview, setDowngradePreview] = useState<DowngradePreviewData | null>(null);
-  const [loadingDowngradePlan, setLoadingDowngradePlan] = useState<string | null>(null);
-
-  const currentPlan = usage?.plan || "starter";
-
-  // Global region-এ payment gateway নেই — pricing দেখা যায়, কেনা যায় না।
-  const paymentAvailable = regionConfig.paymentGateway !== null;
-
-  // ── Load usage data ──
-  const loadUsage = useCallback(() => {
-    fetch("/api/usage")
-      .then((r) => r.json())
-      .then((data) => setUsage(data))
-      .catch(() => {});
-  }, []);
-
   useEffect(() => {
-    loadUsage();
-  }, [loadUsage]);
+    let active = true;
+    fetch("/api/wallet")
+      .then(async (response) => {
+        const data: unknown = await response.json();
+        if (!response.ok) {
+          const message =
+            typeof data === "object" && data !== null && "error" in data
+              ? String(data.error)
+              : t("wallet.loadError");
+          throw new Error(message);
+        }
+        if (active) setWallet(data as WalletResponse);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          toast.error(error instanceof Error ? error.message : t("wallet.loadError"));
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
 
-  // ── Upgrade flow ──
-  const checkout = async (plan: PlanConfig) => {
-    if (plan.contact) {
-      toast.info(t("contactSales"));
-      return;
-    }
-    if (!paymentAvailable) {
-      toast.info(t("paymentUnavailable"));
-      return;
-    }
-    if (plan.key === "starter") {
-      toast.info(t("currentPlanBadge"));
-      return;
-    }
-    setLoadingPlan(plan.key);
+    return () => {
+      active = false;
+    };
+  }, [t]);
+
+  const parsedAmount = Number(amount);
+  const amountIsValid =
+    /^\d+(?:\.\d{1,2})?$/.test(amount.trim()) &&
+    Number.isFinite(parsedAmount) &&
+    parsedAmount >= 50;
+
+  const startTopUp = async () => {
+    if (!amountIsValid) return;
+    setIsSubmitting(true);
     try {
-      const origin_url = window.location.origin;
-      // ⚠️ Unified charge endpoint — gateway নির্বাচন server-এ হয় (region config)।
-      //    client থেকে amount পাঠানো হয় না।
-      const r = await fetch("/api/payments/charge", {
+      const response = await fetch("/api/payments/eps/charge", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          package_id: `${plan.key}_bdt`,
-          origin_url,
-          cycle,
-          coupon_code: couponCode.trim() || undefined,
-        }),
+        body: JSON.stringify({ amount: amount.trim() }),
       });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || "Checkout failed");
-      if (data.url) window.location.assign(data.url);
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "Checkout failed";
-      toast.error(message);
-    } finally {
-      setLoadingPlan(null);
+      const data: unknown = await response.json();
+      if (
+        !response.ok ||
+        typeof data !== "object" ||
+        data === null ||
+        !("url" in data) ||
+        typeof data.url !== "string"
+      ) {
+        const message =
+          typeof data === "object" && data !== null && "error" in data
+            ? String(data.error)
+            : t("wallet.checkoutError");
+        throw new Error(message);
+      }
+      window.location.assign(data.url);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("wallet.checkoutError"));
+      setIsSubmitting(false);
     }
   };
-
-  // ── Top-up checkout flow ──
-  const buyTopUp = async (packageId: string) => {
-    if (!paymentAvailable) {
-      toast.info(t("paymentUnavailable"));
-      return;
-    }
-    setLoadingPlan(packageId);
-    try {
-      const origin_url = window.location.origin;
-      // ⚠️ Unified charge endpoint — top-up-এও একই gateway routing।
-      const r = await fetch("/api/payments/charge", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          package_id: packageId,
-          origin_url,
-          coupon_code: couponCode.trim() || undefined,
-        }),
-      });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || "Checkout failed");
-      if (data.url) window.location.assign(data.url);
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "Checkout failed";
-      toast.error(message);
-    } finally {
-      setLoadingPlan(null);
-    }
-  };
-
-  // ── Open downgrade modal with preview ──
-  const handleDowngradeClick = async (targetPlan: string) => {
-    setLoadingDowngradePlan(targetPlan);
-    try {
-      const res = await fetch(`/api/payments/manage?plan=${targetPlan}`);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to get preview");
-
-      setDowngradePreview(data.preview);
-      setIsDowngradeModalOpen(true);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to load preview";
-      toast.error(msg);
-    } finally {
-      setLoadingDowngradePlan(null);
-    }
-  };
-
-  // ── Cancel scheduled downgrade ──
-  const handleCancelDowngrade = async () => {
-    setIsCancellingDowngrade(true);
-    try {
-      const res = await fetch("/api/payments/manage", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "cancel_downgrade" }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      toast.success(t("scheduledDowngrade.cancelSuccess"));
-      loadUsage();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t("scheduledDowngrade.cancelError");
-      toast.error(msg);
-    } finally {
-      setIsCancellingDowngrade(false);
-    }
-  };
-
-  // ── Apply downgrade immediately ──
-  const handleApplyImmediately = async () => {
-    setIsApplyingDowngrade(true);
-    try {
-      const res = await fetch("/api/payments/manage", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "apply_now" }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      toast.success(t("scheduledDowngrade.applySuccess"));
-      setIsApplyConfirmOpen(false);
-      loadUsage();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t("scheduledDowngrade.applyError");
-      toast.error(msg);
-    } finally {
-      setIsApplyingDowngrade(false);
-    }
-  };
-
-  // ── Determine if a plan can be downgraded to ──
-  const canDowngradeTo = (planKey: string) => {
-    const currentIdx = PLAN_HIERARCHY.indexOf(currentPlan);
-    const targetIdx = PLAN_HIERARCHY.indexOf(planKey);
-    return targetIdx < currentIdx && planKey !== "starter";
-  };
-
-  const canCancelToStarter = currentPlan !== "starter";
 
   return (
-    <div className="space-y-6 max-w-6xl">
-      <CurrentPlanBadge
-        currentPlan={currentPlan}
-        canCancelToStarter={canCancelToStarter}
-        handleDowngradeClick={handleDowngradeClick}
-        loadingDowngradePlan={loadingDowngradePlan}
-        loadingPlan={loadingPlan}
-        planIcon={PLAN_ICONS[currentPlan as keyof typeof PLAN_ICONS] || PLAN_ICONS.starter}
-      />
+    <div className="mx-auto w-full max-w-5xl space-y-8">
+      <header className="space-y-2">
+        <p className="text-sm font-medium text-primary">{t("wallet.eyebrow")}</p>
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">
+          {t("wallet.title")}
+        </h1>
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          {t("wallet.description")}
+        </p>
+      </header>
 
-      {usage?.scheduledDowngradePlan && usage?.scheduledDowngradeAt && (
-        <ScheduledDowngradeBanner
-          plan={usage.scheduledDowngradePlan}
-          scheduledAt={usage.scheduledDowngradeAt}
-          onCancelDowngrade={handleCancelDowngrade}
-          onApplyImmediately={() => setIsApplyConfirmOpen(true)}
-          isCancelling={isCancellingDowngrade}
-          isApplying={isApplyingDowngrade}
-        />
-      )}
+      <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+        <motion.section
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25 }}
+          className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8"
+        >
+          <div className="flex items-center gap-3">
+            <div className="rounded-xl bg-primary/10 p-3 text-primary">
+              <WalletIcon className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-sm text-muted-foreground">{t("wallet.balance")}</p>
+              <p className="text-2xl font-bold text-foreground">
+                {isLoading
+                  ? t("wallet.loadingBalance")
+                  : formatter.format(Number(wallet?.availableBalanceBdt ?? 0))}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {t("wallet.reservedBalance", {
+                  amount: formatter.format(Number(wallet?.reservedBdt ?? 0)),
+                })}
+              </p>
+            </div>
+          </div>
 
-      {/* Global region: gateway নেই — স্পষ্টভাবে জানিয়ে দেওয়া হয় */}
-      {paymentAvailable ? (
-        <div className="text-xs text-muted-foreground">
-          {regionConfig.paymentGateway === "eps"
-            ? t("poweredByEps", "Secured by EPS — Bangladesh Bank Licensed Gateway")
-            : t("poweredByUddoktapay")}
-        </div>
-      ) : (
-        <div className="rounded-xl border border-border/60 bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
-          {t("paymentUnavailable")}
-        </div>
-      )}
+          <div className="mt-8 space-y-3">
+            <label htmlFor="wallet-topup-amount" className="text-sm font-medium text-foreground">
+              {t("wallet.amountLabel")}
+            </label>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <div className="relative flex-1">
+                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted-foreground">
+                  ৳
+                </span>
+                <Input
+                  id="wallet-topup-amount"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={amount}
+                  onChange={(event) => setAmount(event.target.value)}
+                  aria-describedby="wallet-topup-help"
+                  className="h-12 pl-8 text-base"
+                />
+              </div>
+              <Button
+                type="button"
+                onClick={startTopUp}
+                disabled={!amountIsValid || isSubmitting}
+                className="h-12 min-w-40"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    {t("wallet.redirecting")}
+                  </>
+                ) : (
+                  t("wallet.topUpButton")
+                )}
+              </Button>
+            </div>
+            <p id="wallet-topup-help" className="text-xs text-muted-foreground">
+              {t("wallet.minimum")}
+            </p>
+          </div>
 
-      {/* ── মাসিক ⇄ বার্ষিক (১৫.৭) ── */}
-      {paymentAvailable && (
-        <CycleToggle
-          cycle={cycle}
-          onCycleChange={setCycle}
-          disabled={!!loadingPlan}
-        />
-      )}
+          <div className="mt-6 rounded-xl border border-border bg-muted/30 p-4 text-sm text-muted-foreground">
+            {t("wallet.securePayment")}
+          </div>
+        </motion.section>
 
-      <PricingCards
-        plans={plans}
-        currentPlan={currentPlan}
-        usage={usage}
-        loadingPlan={loadingPlan}
-        loadingDowngradePlan={loadingDowngradePlan}
-        canDowngradeTo={canDowngradeTo}
-        checkout={checkout}
-        handleDowngradeClick={handleDowngradeClick}
-        paymentAvailable={paymentAvailable}
-        cycle={cycle}
-      />
+        <section className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-foreground">{t("wallet.recentActivity")}</h2>
+              <p className="mt-1 text-xs text-muted-foreground">{t("wallet.activityDescription")}</p>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <a href="/dashboard/payment/history">{t("wallet.viewHistory")}</a>
+            </Button>
+          </div>
 
-      {/* ── কুপন কোড (১৫.৭) ──
-          plan ও top-up — দুই checkout-ই এই একটি কোড পড়ে, তাই একটি ঘরই যথেষ্ট। */}
-      {paymentAvailable && (
-        <CouponField
-          value={couponCode}
-          onChange={setCouponCode}
-          previewPackageId={previewPackageId}
-          cycle={cycle}
-        />
-      )}
-
-      {/* Top-up সব pack BDT-তে — gateway না থাকলে দেখানোর কিছু নেই */}
-      {paymentAvailable && (
-        <TopUpCards
-          currentPlan={currentPlan}
-          loadingPackage={loadingPlan}
-          onBuy={buyTopUp}
-        />
-      )}
-
-      {paymentAvailable && (
-        <div className="text-xs text-muted-foreground">{t("testModeNote")}</div>
-      )}
-
-      {paymentAvailable && <PaymentTrustBanner />}
-
-      <DowngradeWarningModal
-        isOpen={isDowngradeModalOpen}
-        preview={downgradePreview}
-        onClose={() => {
-          setIsDowngradeModalOpen(false);
-          setDowngradePreview(null);
-        }}
-        onSuccess={loadUsage}
-      />
-
-      <ApplyImmediatelyModal
-        isOpen={isApplyConfirmOpen}
-        onClose={() => setIsApplyConfirmOpen(false)}
-        onConfirm={handleApplyImmediately}
-        isApplying={isApplyingDowngrade}
-      />
+          {isLoading ? (
+            <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              {t("wallet.loadingActivity")}
+            </div>
+          ) : wallet?.ledgerEntries.length ? (
+            <ul className="divide-y divide-border">
+              {wallet.ledgerEntries.slice(0, 5).map((entry) => (
+                <li key={entry.id} className="flex items-center justify-between gap-4 py-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="rounded-full bg-primary/10 p-2 text-primary">
+                      <ArrowDownLeft className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-foreground">
+                        {entry.description || t(`wallet.events.${entry.eventType}`, entry.eventType)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {new Intl.DateTimeFormat(i18n.language, {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        }).format(new Date(entry.createdAt))}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="shrink-0 text-sm font-semibold text-foreground">
+                    {Number(entry.amountBdt) >= 0 ? "+" : ""}
+                    {formatter.format(Number(entry.amountBdt))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="py-8 text-sm text-muted-foreground">{t("wallet.emptyActivity")}</p>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

@@ -22,7 +22,7 @@ export async function GET(req: Request) {
         }
       : {};
 
-    const [users, total, planStats, roleStats] = await Promise.all([
+    const [users, total, roleStats] = await Promise.all([
       db.user.findMany({
         where,
         orderBy: { createdAt: "desc" },
@@ -34,18 +34,13 @@ export async function GET(req: Request) {
           email: true,
           name: true,
           picture: true,
-          plan: true,
           role: true,
           region: true,
-          creditsBalance: true,
-          includedCredits: true,
-          creditsUsedThisCycle: true,
           createdAt: true,
           _count: { select: { chatbots: true, workspaces: true } },
         },
       }),
       db.user.count({ where }),
-      db.user.groupBy({ by: ["plan"], _count: { plan: true } }),
       db.user.groupBy({ by: ["role"], _count: { role: true } }),
     ]);
 
@@ -59,7 +54,6 @@ export async function GET(req: Request) {
       },
       stats: {
         total,
-        byPlan: Object.fromEntries(planStats.map((p) => [p.plan, p._count.plan])),
         byRole: Object.fromEntries(roleStats.map((r) => [r.role, r._count.role])),
       },
       permissions: {

@@ -2,13 +2,12 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { db } from "@/lib/core/db";
 import { getOwnedChatbot } from "@/lib/domain/chatbot-access";
-import { resolveReplyCredits } from "@/lib/ai/credit-resolver";
 import { resolveModelForPlan, isInternalOnlyModelId } from "@/lib/ai/chat-models";
 import { toDeniedResponse } from "@/lib/ai/plan-model-access";
 import { canUseInternalModels } from "@/lib/core/internal-access";
+import { isFeatureEnabled } from "@/lib/core/feature-flags";
 import type { Region } from "@/lib/core/region";
 import { compilePrompt, type CustomSchemaSummary } from "@/lib/ai/prompt-assembler";
-import { chargeUsage } from "@/lib/ai/charge-usage";
 import { listWorkspaceBusinessForms } from "@/lib/domain/workspace-business-forms";
 import { withAgentInstructions, withWorkspaceAIRules } from "@/lib/ai/workspace-prompt";
 
@@ -50,6 +49,16 @@ export async function POST(
 
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+    const paygEnabled = await isFeatureEnabled("payg_wallet_billing", {
+      userId,
+      workspaceId: bot.workspaceId,
+    });
+    if (!paygEnabled) {
+      return NextResponse.json(
+        { error: "Wallet billing is not enabled yet.", code: "WALLET_BILLING_DISABLED" },
+        { status: 503 },
+      );
     }
 
     const internalModelAccess = await canUseInternalModels();
@@ -117,24 +126,7 @@ export async function POST(
     systemPrompt = await withAgentInstructions(bot, systemPrompt);
     systemPrompt = await withWorkspaceAIRules(bot, systemPrompt);
 
-    // 4. Credit Check — dashboard test chat → admin-নির্ধারিত গুণক প্রয়োগ হবে
-    // ⚠️ এই মান আর এখানে হিসাব করা হয় না; `credit-resolver.ts` থেকে আসে,
-    //    তাই আসল deduction-এর সাথে সবসময় মিলবে।
-    const creditsRequired = (await resolveReplyCredits(model, { isTestChat: true })).credits;
-
-    if (user.creditsBalance < creditsRequired) {
-      return NextResponse.json(
-        {
-          error: "Insufficient credits. Please upgrade your plan.",
-          code: "INSUFFICIENT_CREDITS",
-          credits_required: creditsRequired,
-          credits_balance: user.creditsBalance,
-        },
-        { status: 402 }
-      );
-    }
-
-    // 5. Forward to n8n Hybrid Backend
+    // 4. Forward to the metered n8n gateway path.
     const n8nWebhookUrl = process.env.N8N_WEB_WEBHOOK_URL;
 
     if (!n8nWebhookUrl) {
@@ -151,7 +143,6 @@ export async function POST(
         userMessage:  message,
         systemPrompt: systemPrompt,
         model:        model,
-        creditCost:   resolved.config.credits,
         temperature:  bot.temperature,
         topP:         bot.topP,
         maxTokens:    bot.maxTokens,
@@ -159,6 +150,7 @@ export async function POST(
         userId:       userId,
         platform:     "playground",
         channel:      "playground",
+        billingMode:  "wallet_gateway",
         secret:       process.env.N8N_CALLBACK_SECRET,
       }),
     });
@@ -201,44 +193,10 @@ export async function POST(
       reply = data;
     }
 
-    // 6. Billing — Playground-এর credit এখানেই কাটা হয়।
-    //
-    // কেন এখানে, n8n-এর callback-এ নয়: n8n আছে itnut VPS-এ, সে ডেভেলপারের
-    // localhost:3000-এ কখনোই পৌঁছাতে পারে না — তাই লোকাল টেস্টে callback দিয়ে
-    // credit কাটা অসম্ভব ছিল। অথচ কলটা তো প্ল্যাটফর্মই করেছিল, আর n8n উত্তরে
-    // token ফেরতও দেয় — তাই কাটার দায়িত্বও প্ল্যাটফর্মেরই।
-    //
-    // Facebook / WhatsApp / Instagram-এ প্ল্যাটফর্ম পথে থাকে না, তাই সেখানে
-    // n8n নিজেই `POST /api/internal/ai-usage`-এ ফিরে এসে কাটে। দুটো পথ একসাথে
-    // চললেও **দ্বিগুণ কাটে না** — n8n সফল হলে সে উত্তরে `billingOk: true` পাঠায়।
+    // The local gateway settles every provider attempt. Never fall back to a
+    // legacy credit charge when the workflow omits its metering acknowledgement.
     if (payload.billingOk !== true) {
-      try {
-        const charge = await chargeUsage({
-          userId,
-          chatbotId: bot.chatbotId,
-          sessionId: normalizedSessionId,
-          channel: "playground",
-          modelId: model,
-          promptTokens: Number(payload.promptTokens) || 0,
-          completionTokens: Number(payload.completionTokens) || 0,
-          llmCallCount: 1,
-          isTestChat: true,
-          isFreeMessage: false,
-          tokensAreExact: payload.tokensAreExact === true,
-        });
-
-        if (charge.kind === "insufficient") {
-          // উপরের চেকে ধরা পড়ার কথা; তবুও এলে চুপচাপ থামি না।
-          console.warn("[CHAT_BILLING] ব্যালেন্স যথেষ্ট নয়, credit কাটা হয়নি", {
-            chatbotId,
-            creditsRequired: charge.creditsRequired,
-          });
-        }
-      } catch (err) {
-        // বিলিং ব্যর্থ হলেও গ্রাহকের উত্তর আটকাবে না — খরচটা Step 7-এর
-        // reconciler পরে ধরে ফেলবে।
-        console.error("[CHAT_BILLING_ERROR]", err);
-      }
+      return NextResponse.json({ error: "Wallet billing is unavailable." }, { status: 502 });
     }
 
     return NextResponse.json({ reply });

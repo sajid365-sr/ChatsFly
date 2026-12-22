@@ -180,7 +180,11 @@
       },
       "billing": {
         "title": "Billing & Subscription",
-        "desc": "Manage notifications for invoices, payments, and plan changes."
+        "desc": "Manage notifications for Wallet funding, refunds, invoices, and payments."
+      },
+      "wallet": {
+        "title": "PAYG Wallet Alerts",
+        "desc": "Get notified when your available Wallet balance may run low."
       },
       "security": {
         "title": "Security & Account",
@@ -200,13 +204,21 @@
         "label": "In-App Alerts",
         "desc": "Real-time dashboard notifications for usage warnings."
       },
+      "wallet_low_balance_email": {
+        "label": "Low-balance email",
+        "desc": "Receive an email when your Wallet runway falls to five days or less."
+      },
+      "wallet_low_balance_app": {
+        "label": "In-app low-balance alert",
+        "desc": "Show one dashboard alert until your balance recovers."
+      },
       "billing_email": {
-        "label": "Email Invoices",
-        "desc": "Monthly invoices sent directly to your inbox."
+        "label": "Billing emails",
+        "desc": "Wallet top-up confirmations, refund updates, and billing emails."
       },
       "billing_app": {
-        "label": "Payment Alerts",
-        "desc": "In-app notifications for successful or failed payments."
+        "label": "Billing alerts",
+        "desc": "In-app notifications for Wallet funding, refunds, and payments."
       },
       "security_email": {
         "label": "Login Alerts",

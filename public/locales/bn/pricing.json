@@ -27,5 +27,20 @@
       "close": "বন্ধ করুন"
     },
     "perMessage": "কোটার পরে প্রতি ক্রেডিট"
+  },
+  "payg": {
+    "back": "হোমে ফিরে যান",
+    "eyebrow": "PAYG Wallet প্রাইসিং",
+    "title": "সহজ, ব্যবহারভিত্তিক প্রাইসিং",
+    "description": "কোনো Plan বা নিয়মিত Subscription নেই। BDT Wallet-এ টাকা যোগ করুন এবং যতটুকু AI ব্যবহার করবেন শুধু তার জন্যই পেমেন্ট করুন।",
+    "walletTitle": "Wallet-এ টাকা যোগ করুন",
+    "walletDescription": "প্রয়োজনমতো Wallet-এ টাকা যোগ করুন। Billable AI ব্যবহারের জন্য Wallet balance থেকে চার্জ কাটা হবে।",
+    "minimumTopUp": "সর্বনিম্ন Top-up",
+    "usageTitle": "যতটুকু ব্যবহার, ততটুকুই পেমেন্ট",
+    "usageDescription": "AI ব্যবহারের চার্জ BDT-তে Wallet থেকে কাটা হবে। যেকোনো সময় usage ও transaction history দেখুন।",
+    "pricingUnavailable": "বর্তমান প্রাইসিং তথ্য সাময়িকভাবে পাওয়া যাচ্ছে না।",
+    "topUpCta": "Wallet Top-up করুন",
+    "startCta": "অ্যাকাউন্ট তৈরি করুন",
+    "disclaimer": "AI usage-এর খরচ model এবং task অনুযায়ী ভিন্ন হয়। Wallet balance ও usage history-তে BDT-তে চার্জ দেখুন।"
   }
 }

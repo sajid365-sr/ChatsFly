@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Zap, Coins, AlertTriangle, Check } from "lucide-react";
+import { Zap, Wallet, Check } from "lucide-react";
 import { FacebookIcon } from "@/components/icons/PlatformIcons";
-import { PRODUCT_SYNC_FEE } from "@/lib/domain/credit-config";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -21,7 +20,6 @@ type SyncConfig = {
 
 type SyncConfigPickerProps = {
   profiles: ConnectedProfile[];
-  credits: number | null;
   busy: boolean;
   onSync: (config: SyncConfig) => void;
 };
@@ -74,15 +72,13 @@ const DATE_OPTIONS: DateOption[] = [
 /**
  * Step 1 of the sync wizard.
  * Shows connected FB pages, post count selector, date filter,
- * credit fee summary, and the "Sync Products Now" button.
+ * Wallet billing information, and the "Sync Products Now" button.
  */
-export function SyncConfigPicker({ profiles, credits, busy, onSync }: SyncConfigPickerProps) {
+export function SyncConfigPicker({ profiles, busy, onSync }: SyncConfigPickerProps) {
   const { t } = useTranslation("products");
 
   const [postCount, setPostCount] = useState(20);
   const [dateKey, setDateKey] = useState("last30");
-
-  const notEnoughCredits = credits !== null && credits < PRODUCT_SYNC_FEE;
 
   function handleStart() {
     const dateOpt = DATE_OPTIONS.find((o) => o.key === dateKey);
@@ -179,44 +175,16 @@ export function SyncConfigPicker({ profiles, credits, busy, onSync }: SyncConfig
         </div>
       </div>
 
-      {/* Credit fee summary */}
-      <div className="space-y-2 rounded-xl border border-border/60 bg-card p-4">
-        <div className="flex items-center justify-between text-sm">
-          <span className="flex items-center gap-2 text-muted-foreground">
-            <Coins className="h-4 w-4" />
-            {t("sync.feeLabel")}
-          </span>
-          <span className="font-semibold text-foreground">
-            {PRODUCT_SYNC_FEE} credits
-          </span>
-        </div>
-        {credits !== null && (
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">{t("sync.creditsAvailable")}</span>
-            <span className={notEnoughCredits ? "font-semibold text-destructive" : "text-muted-foreground"}>
-              {credits.toLocaleString()}
-            </span>
-          </div>
-        )}
-        <div className="flex items-center justify-between text-xs border-t border-border/40 pt-2 mt-2">
-          <span className="text-muted-foreground">Cost per sync run</span>
-          <span className="text-primary font-medium">{t("sync.creditsPerProduct")}</span>
-        </div>
+      <div className="flex items-start gap-2 rounded-xl border border-border/60 bg-card p-4 text-sm text-muted-foreground">
+        <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+        <p>{t("sync.walletBillingNote", "AI extraction is billed to your Wallet based on actual model usage.")}</p>
       </div>
-
-      {/* Insufficient credits warning */}
-      {notEnoughCredits && (
-        <div className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-          <p className="text-xs text-muted-foreground">{t("sync.insufficientCredits")}</p>
-        </div>
-      )}
 
       {/* Sync button */}
       <button
         type="button"
         onClick={handleStart}
-        disabled={busy || notEnoughCredits}
+        disabled={busy}
         className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-gradient px-5 py-3.5 text-sm font-semibold text-white shadow-md transition-all hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <Zap className="h-4 w-4" />

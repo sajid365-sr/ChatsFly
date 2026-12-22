@@ -607,9 +607,8 @@ export function discountedPrice(
 /**
  * top-up package-এর দাম — override থাকলে সেটি, নাহলে কোডের ডিফল্ট।
  *
- * ⚠️ আজ এই দামটি **তিন জায়গায়** লেখা (payment-packages.ts, TopUpCards.tsx-এর
- *    নিজের তালিকা, আর admin পর্দা)। override একটি হলেও কপিগুলো এক থাকতে হবে,
- *    তাই সবাই এই ফাংশন দিয়েই পড়বে।
+ * Legacy package pricing may be overridden in the old catalogue. The active
+ * PAYG checkout uses a custom BDT amount and does not use this function.
  */
 export function resolveTopUpPrice(
   packageId: string,

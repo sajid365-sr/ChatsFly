@@ -39,7 +39,7 @@
   },
   "byTask": {
     "title": "Cost by Task",
-    "description": "Only Chat is billed to the merchant. Every other row here is spend the platform absorbs.",
+    "description": "Provider cost reported in usage logs, grouped by AI task. Wallet billing is shown separately and includes settled records only.",
     "colTask": "Task",
     "colCost": "Cost (BDT)",
     "colFallback": "Fallback",
@@ -57,24 +57,16 @@
   },
   "topWorkspaces": {
     "title": "Top Workspaces by Cost",
-    "description": "The {{total}} workspaces spending the most in this window, against the plan each one pays for.",
+    "description": "Top {{total}} by AI provider cost, with Wallet charges shown only for settled usage.",
     "colWorkspace": "Workspace",
     "colCalls": "Calls",
-    "colCost": "Cost",
-    "colRevenue": "Plan Revenue",
-    "colMargin": "Profit / Margin",
-    "highCost": "High Cost",
+    "colCost": "Provider Cost",
+    "colBilled": "Wallet Billed",
+    "colMarkup": "Markup",
     "unattributed": "No workspace id on these calls",
-    "noPlan": "No owner plan on record",
     "open": "Open",
     "empty": "No workspace spend was logged in this window.",
-    "marginSuffix": "Margin",
-    "marginCustom": "Custom pricing",
-    "marginCustomHint": "Sold by negotiation — no list price",
-    "marginUnknownPlan": "Unknown plan",
-    "marginUnknownPlanHint": "Plan key is not in the catalogue",
-    "marginFreePlan": "Free plan",
-    "marginFreePlanHint": "No subscription revenue"
+    "settledCalls": "{{total}} settled Wallet calls"
   },
   "reliability": {
     "title": "Latency & Fallback",

@@ -10,6 +10,8 @@ import { useTranslation } from "react-i18next";
 interface NotificationSettings {
   usage_alerts_email: boolean;
   usage_alerts_app: boolean;
+  wallet_low_balance_email: boolean;
+  wallet_low_balance_app: boolean;
   billing_email: boolean;
   billing_app: boolean;
   security_email: boolean;
@@ -91,6 +93,18 @@ export default function NotificationsPage() {
       settings: [
         { key: "billing_email", label: t("notifications.settings.billing_email.label", "Email Invoices"), description: t("notifications.settings.billing_email.desc", "Monthly invoices sent directly to your inbox."), channel: "email" },
         { key: "billing_app", label: t("notifications.settings.billing_app.label", "Payment Alerts"), description: t("notifications.settings.billing_app.desc", "In-app notifications for successful or failed payments."), channel: "app" },
+      ]
+    },
+    {
+      id: "wallet",
+      title: t("notifications.categories.wallet.title", "PAYG Wallet Alerts"),
+      description: t("notifications.categories.wallet.desc", "Get notified when your available Wallet balance may run low."),
+      icon: CreditCard,
+      color: "text-primary",
+      bgColor: "bg-primary/10",
+      settings: [
+        { key: "wallet_low_balance_email", label: t("notifications.settings.wallet_low_balance_email.label", "Low-balance email"), description: t("notifications.settings.wallet_low_balance_email.desc", "Receive an email when your Wallet runway falls to five days or less."), channel: "email" },
+        { key: "wallet_low_balance_app", label: t("notifications.settings.wallet_low_balance_app.label", "In-app low-balance alert"), description: t("notifications.settings.wallet_low_balance_app.desc", "Show one dashboard alert until your balance recovers."), channel: "app" },
       ]
     },
     {

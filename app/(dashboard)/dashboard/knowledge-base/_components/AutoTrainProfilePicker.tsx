@@ -2,7 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import { MessageCircle, Check, Zap, AlertTriangle, Coins } from "lucide-react";
+import { MessageCircle, Check, Zap, AlertTriangle, Wallet } from "lucide-react";
 import {
     FacebookIcon,
     InstagramIcon,
@@ -42,8 +42,6 @@ type AutoTrainProfilePickerProps = {
     selected: Set<string>;
     sourceOptions: Record<string, ConversationSourceOptions>;
     allowAdvancedSelection: boolean;
-    fee: number;
-    creditsAvailable: number | null;
     busy: boolean;
     onToggle: (platform: string) => void;
     onOptionsChange: (platform: string, options: ConversationSourceOptions) => void;
@@ -58,8 +56,6 @@ export function AutoTrainProfilePicker({
     selected,
     sourceOptions,
     allowAdvancedSelection,
-    fee,
-    creditsAvailable,
     busy,
     onToggle,
     onOptionsChange,
@@ -69,7 +65,6 @@ export function AutoTrainProfilePicker({
 
     const selectedCount = selected.size;
     const hasWhatsApp = profiles.some((profile) => selected.has(profile.id) && ["whatsapp", "instagram"].includes(profile.platform));
-    const notEnoughCredits = creditsAvailable !== null && creditsAvailable < fee;
     const hasInvalidDateRange = allowAdvancedSelection && profiles.some((profile) => {
         if (!selected.has(profile.id)) return false;
         const options = sourceOptions[profile.id] ?? { mode: "recent", count: 25 };
@@ -255,39 +250,16 @@ export function AutoTrainProfilePicker({
                 </div>
             )}
 
-            {/* Fee + credits summary */}
-            <div className="space-y-2 rounded-xl border border-border/60 bg-card p-4">
-                <div className="flex items-center justify-between text-sm">
-                    <span className="flex items-center gap-2 text-muted-foreground">
-                        <Coins className="h-4 w-4" />
-                        {t("autoTrain.feeLabel", "Processing fee")}
-                    </span>
-                    <span className="font-semibold text-foreground">
-                        {fee} {t("autoTrain.credits", "credits")}
-                    </span>
-                </div>
-                {creditsAvailable !== null && (
-                    <div className="flex items-center justify-between text-xs">
-                        <span className="text-muted-foreground">
-                            {t("autoTrain.creditsAvailable", "Credits available")}
-                        </span>
-                        <span className={notEnoughCredits ? "font-semibold text-destructive" : "text-muted-foreground"}>
-                            {creditsAvailable}
-                        </span>
-                    </div>
-                )}
-                {allowAdvancedSelection && (
-                    <p className="border-t border-border/50 pt-2 text-xs text-muted-foreground">
-                        {t("autoTrain.perRunFeeNote", "The current processing fee is per run, not per conversation.")}
-                    </p>
-                )}
+            <div className="flex items-start gap-2 rounded-xl border border-border/60 bg-card p-4 text-sm text-muted-foreground">
+                <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <p>{t("autoTrain.walletBillingNote", "AI processing is billed to your Wallet based on actual model usage.")}</p>
             </div>
 
             {/* Start button */}
             <button
                 type="button"
                 onClick={onStart}
-                disabled={busy || selectedCount === 0 || notEnoughCredits || hasInvalidDateRange}
+                disabled={busy || selectedCount === 0 || hasInvalidDateRange}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
                 <Zap className="h-4 w-4" />

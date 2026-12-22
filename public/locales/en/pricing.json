@@ -27,5 +27,20 @@
       "close": "Close"
     },
     "perMessage": "per credit after quota"
+  },
+  "payg": {
+    "back": "Back to home",
+    "eyebrow": "PAYG wallet pricing",
+    "title": "Simple, usage-based pricing",
+    "description": "No plans or recurring subscriptions. Add funds to your BDT Wallet and pay for AI usage as you go.",
+    "walletTitle": "Wallet top-up",
+    "walletDescription": "Add funds to your Wallet whenever you need them. Your balance is used for billable AI activity.",
+    "minimumTopUp": "Minimum top-up",
+    "usageTitle": "Pay only for what you use",
+    "usageDescription": "AI usage is charged to your Wallet in BDT. Review your usage and transaction history at any time.",
+    "pricingUnavailable": "Current pricing details are temporarily unavailable.",
+    "topUpCta": "Top up Wallet",
+    "startCta": "Create an account",
+    "disclaimer": "AI usage costs vary by model and task. Your Wallet balance and usage history show charges in BDT."
   }
 }

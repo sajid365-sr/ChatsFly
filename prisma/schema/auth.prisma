@@ -8,15 +8,15 @@ model User {
   email         String               @unique
   name          String
   picture       String?
-  plan          String               @default("starter")
+  plan          String               @default("payg")
   region        String               @default("bd")
   planExpiresAt            DateTime?
   scheduledDowngradePlan   String?   // e.g. "starter", "growth" — billing period শেষে এই plan-এ নামবে
   scheduledDowngradeAt     DateTime? // scheduled downgrade effective হওয়ার তারিখ
-  // Credit System Fields
-  creditsBalance        Int            @default(500)         // বর্তমান credit balance
-  includedCredits       Int            @default(500)         // plan অনুযায়ী মোট credits (bonus সহ)
-  creditsUsedThisCycle  Int            @default(0)           // এই cycle-এ ব্যবহৃত credits
+  // Legacy billing snapshots retained for historical records; not used for entitlements.
+  creditsBalance        Int            @default(0)
+  includedCredits       Int            @default(0)
+  creditsUsedThisCycle  Int            @default(0)
   creditsResetDate      DateTime       @default(now())       // পরবর্তী monthly reset তারিখ
   referralCode  String?              @unique
   referredBy    String?

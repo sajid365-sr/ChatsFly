@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
+import { isFeatureEnabled } from "@/lib/core/feature-flags";
 import { timingSafeEqualString } from "@/lib/core/timing-safe";
 import { runEvent } from "@/lib/automations/run";
 import { evaluateEventSchema } from "@/lib/automations/schema";
-import { QUOTA_REPLY_TEXT, failOpenAnswer, resolveQuotaAnswer, type QuotaAnswer } from "@/lib/ai/quota-answer";
+import { QUOTA_REPLY_TEXT, type QuotaAnswer } from "@/lib/ai/quota-answer";
 
 /**
  * POST /api/automations/evaluate — the runtime engine's HTTP face.
@@ -14,7 +15,7 @@ import { QUOTA_REPLY_TEXT, failOpenAnswer, resolveQuotaAnswer, type QuotaAnswer 
  *
  *   1. Should the AI reply, should a rule reply, or should a human take over?
  *      (the automation engine)
- *   2. May this merchant afford an AI call at all? (the credit quota guard)
+ *   2. Is Wallet billing enabled and is this call routed through the metered gateway?
  *
  * Why the first one exists at all, given the AI pipeline already works: an
  * incoming message used to always cost a full RAG + LLM round trip. When a
@@ -30,9 +31,8 @@ import { QUOTA_REPLY_TEXT, failOpenAnswer, resolveQuotaAnswer, type QuotaAnswer 
  * together costs no wall-clock time — the quota guard's two queries disappear
  * under the engine's eight — and it removes a whole hop.
  *
- * `/api/internal/ai-quota` still exists and still answers the same question the
- * same way, so the change is reversible by putting n8n's node back. Both go
- * through `resolveQuotaAnswer()` so they can never disagree.
+ * `/api/internal/ai-quota` remains a fail-closed preflight for the metered
+ * gateway path. Both checks reject calls unless Wallet billing is enabled.
  *
  * Three deliberate choices live in this file rather than in the engine:
  *
@@ -44,12 +44,12 @@ import { QUOTA_REPLY_TEXT, failOpenAnswer, resolveQuotaAnswer, type QuotaAnswer 
  *     one sender per path. The engine does write the conversation back, though:
  *     n8n's `Save Chat History` runs *after* the AI Agent, so a short-circuited
  *     reply would otherwise never reach the Live Inbox.
- *   - **It fails open.** A transient database error returns `continue`, which
- *     degrades to today's behaviour. Failing closed would mute the AI and
- *     silently stop answering customers.
+ *   - **Automation evaluation may fail open; billing authorization may not.**
+ *     An unexpected error here returns a blocked Wallet verdict so n8n cannot
+ *     bypass billing by continuing directly to its AI node.
  *
  *     ⚠️ Failing open applies to the **engine's** answer only. The quota verdict
- *        is not allowed to be lost along with it: an empty balance must still
+ *     is not allowed to be lost along with it: disabled Wallet billing must still
  *        stop the AI even when the engine itself is broken. The two failures are
  *        caught separately below for exactly that reason.
  */
@@ -88,14 +88,41 @@ export async function POST(req: Request) {
       where: { chatbotId: event.chatbotId },
       select: { chatbotId: true, userId: true, workspaceId: true, agentMode: true },
     });
+    const paygEnabled = bot
+      ? await isFeatureEnabled("payg_wallet_billing", {
+          userId: bot.userId,
+          workspaceId: bot.workspaceId,
+        })
+      : false;
+    const walletQuota: QuotaAnswer = !paygEnabled
+      ? {
+          allowed: false,
+          reason: "wallet_billing_disabled",
+          replyText: QUOTA_REPLY_TEXT,
+        }
+      : event.billingMode === "wallet_gateway"
+        ? { allowed: true, reason: null, replyText: QUOTA_REPLY_TEXT }
+        : {
+            allowed: false,
+            reason: "wallet_gateway_required",
+            replyText: QUOTA_REPLY_TEXT,
+          };
 
     // A chatbot with no workspace is a legacy row that predates workspaces and
     // has no rules to evaluate — answering `continue` keeps the AI working
     // rather than breaking a live conversation over a missing scope. There is
     // nobody to read a balance for either, so the quota answer says so rather
     // than pretending it checked.
-    if (!bot?.workspaceId) {
-      return continueResponse(failOpenAnswer("no_target"));
+    if (!bot) {
+      return continueResponse({
+        allowed: false,
+        reason: "no_target",
+        replyText: QUOTA_REPLY_TEXT,
+      });
+    }
+
+    if (!bot.workspaceId) {
+      return continueResponse(walletQuota);
     }
 
     const [run, quota] = await Promise.all([
@@ -119,19 +146,7 @@ export async function POST(req: Request) {
         return null;
       }),
 
-      // `userId` and `workspaceId` come from the lookup above rather than the
-      // request body. `assertAIQuota` reads the chatbot owner itself when they
-      // are missing, so passing them also saves a query — but the real reason is
-      // that a caller should never get to name whose credits are spent.
-      resolveQuotaAnswer({
-        task: "chat",
-        userId: bot.userId,
-        workspaceId: bot.workspaceId,
-        chatbotId: bot.chatbotId,
-        modelId: event.modelId,
-        isTestChat: event.channel === "playground",
-        isFreeMessage: false,
-      }),
+      Promise.resolve(walletQuota),
     ]);
 
     const botIds = Array.from(new Set([bot.chatbotId, (bot as unknown as { id?: string }).id].filter(Boolean) as string[]));
@@ -189,7 +204,11 @@ export async function POST(req: Request) {
     });
   } catch (error) {
     console.error("[AUTOMATIONS_EVALUATE]", error);
-    return continueResponse(failOpenAnswer("error"));
+    return continueResponse({
+      allowed: false,
+      reason: "error",
+      replyText: QUOTA_REPLY_TEXT,
+    });
   }
 }
 

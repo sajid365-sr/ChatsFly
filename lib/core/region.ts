@@ -1,15 +1,15 @@
 /**
  * Region detection & configuration for ChatsFly.
  *
- * Bangladesh (bd)  → Bangla default, BDT, Uddoktapay
- * Global  (global) → English only,  USD, no payment
+ * Bangladesh (bd)  → Bangla default, BDT, EPS
+ * Global  (global) → English only, BDT display, no online payment
  *
  * Region is detected via IP geo headers in middleware and
  * persisted in a cookie so both server and client can read it.
  *
  * Note on `global`: the region is kept so international visitors get an
- * English, USD-priced view of the product, but there is deliberately **no
- * payment gateway** — only Bangladesh (Uddoktapay/BDT) can be paid.
+ * English-only locale, but it does not select a separate currency or pricing
+ * catalogue. Online billing is limited to the Bangladesh market.
  */
 
 export type Region = "bd" | "global";
@@ -32,10 +32,10 @@ export function normalizeRegion(value: unknown): Region {
 export interface RegionConfig {
   defaultLang: string;
   allowLangSwitch: boolean;
-  currency: "BDT" | "USD";
+  currency: "BDT";
   currencySymbol: string;
   /** `null` হলে এই region-এ অনলাইন payment-এর কোনো সুবিধা নেই। */
-  paymentGateway: "uddoktapay" | "eps" | null;
+  paymentGateway: "eps" | null;
 }
 
 export const REGION_CONFIGS: Record<Region, RegionConfig> = {
@@ -49,8 +49,8 @@ export const REGION_CONFIGS: Record<Region, RegionConfig> = {
   global: {
     defaultLang: "en",
     allowLangSwitch: false,
-    currency: "USD",
-    currencySymbol: "$",
+    currency: "BDT",
+    currencySymbol: "৳",
     // International online payment নেই — শুধু দেখার জন্য (browse-only)।
     paymentGateway: null,
   },

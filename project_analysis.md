@@ -13,9 +13,10 @@
 2. **AI Agents & RAG (Knowledge Base):** PDF, DOCX, Spreadsheet, Website URL ও সরাসরি টেক্সট থেকে কন্টেন্ট ইনজেস্ট করে Vector Embedding (`pgvector`) এবং Semantic Search-এর মাধ্যমে নিখুঁত উত্তর প্রদান।
 3. **E-Commerce, Courier & CRM:** ড্যাশবোর্ডের ভেতরেই Products, Orders, Discounts, Courier ইন্টিগ্রেশন, Contacts, Leads, Deals, Tasks এবং কাস্টম Business Records ম্যানেজমেন্ট।
 4. **Automations & Hybrid n8n Backend:** Next.js UI, Auth, Billing এবং Core API হ্যান্ডেল করে; পাশাপাশি ভারী ওয়ার্কফ্লো, মেসেজ রিলে ও ফাইল ইনজেশন **n8n** ওয়েবহুক ও ইন্টারনাল API-এর মাধ্যমে পরিচালিত হয়।
-5. **Subscription & Regional Logic:**
-   - **Region (`chatsfly_region` cookie):** Geo header অনুযায়ী Bangladesh হলে `bd` (বাংলা + ইংরেজি টগল ও BDT পেমেন্ট **UddoktaPay**), এবং অন্য দেশের জন্য `global` (English-only)।
-   - **Credit & Plan Enforcement:** ওয়ার্কস্পেস ভিত্তিক ক্রেডিট লিমিট, কোটা গার্ড, অটো-ডাউনগ্রেড ও প্ল্যাটফর্ম অ্যাক্সেস কন্ট্রোল।
+5. **Billing & Regional Logic (PAYG migration in progress):**
+   - **Target billing:** account-level BDT Wallet, EPS top-ups, and usage-based AI charges; no subscription, trial, or credit-pack pricing. The PAYG feature flag remains off until the rollout phase is approved.
+   - **Phase 7 billing status:** customer-facing billing is BDT Wallet + EPS only; subscription/credit checkout, trial/reset/downgrade jobs, legacy Admin billing writes, and referral tracking are retired. Historical plan, credit, payment, referral and region data remain for records/exports. The Phase 7 database-default migration is still unapplied; keep the Wallet flag off pending approved Phase 8 rollout.
+   - **Language:** Bengali and English remain supported; language selection is separate from billing region.
 
 ---
 
@@ -30,7 +31,7 @@
 | **Database & ORM** | PostgreSQL (`PGVector 18` VPS-এ / Neon fallback) + Prisma `7.8.0` (`@prisma/adapter-pg`, `@prisma/adapter-neon`) |
 | **AI & RAG** | OpenAI SDK + OpenRouter API, LangChain TextSplitters (`pgvector` + `pg_trgm`) |
 | **Storage & Email** | Cloudinary (`cloudinary`), Resend (`resend`) |
-| **Payment (BD)** | UddoktaPay (`UDDOKTAPAY_API_KEY`, `UDDOKTAPAY_API_BASE`) |
+| **Payment** | EPS for PAYG Wallet funding; legacy gateway write paths are retired, historical transaction records are retained |
 | **i18n & State** | `i18next` + `react-i18next` (`public/locales/{en,bn}/*.json`), Zustand `v5`, Zod `v4` |
 | **Testing** | Vitest `4.1.11` |
 
@@ -150,7 +151,7 @@ app/
 │       ├── automations/              # রুলস ও ব্রডকাস্ট অটোমেশন
 │       ├── contacts/, leads/, deals/, tasks/, records/  # CRM এবং ডাইনামিক বিজনেস ডেটা
 │       ├── products/, orders/, couriers/, discounts/    # E-Commerce & Fulfillment
-│       ├── usage/, payment/, settings/, setup/          # কোটা, বিলিং (UddoktaPay), সেটিংস ও অনবোর্ডিং
+│       ├── usage/, payment/, settings/, setup/          # Wallet usage/top-up, legacy billing cleanup, settings ও onboarding
 ├── (admin)/
 │   └── admin/                        # এডমিন প্যানেল (cfhq.chatsfly.com-এ "/admin" ছাড়া ক্লিন URL হিসেবে চলে)
 │       ├── page.tsx                  # Admin Dashboard Overview

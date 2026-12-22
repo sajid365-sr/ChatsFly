@@ -29,7 +29,6 @@ export default function ProductsPage() {
   const [agents, setAgents] = useState<ProductAgent[]>([]);
   const [selectedAgentId, setSelectedAgentId] = useState<string>("");
   const [isBotDropdownOpen, setIsBotDropdownOpen] = useState(false);
-  const [credits, setCredits] = useState<number | null>(null);
 
   // Primary Tabbed Navigation: "all_products" | "sync_import"
   const [activeMainTab, setActiveMainTab] = useState<"all_products" | "sync_import">("all_products");
@@ -110,22 +109,9 @@ export default function ProductsPage() {
     }
   }, [selectedAgentId, currentPage, currentLimit]);
 
-  // Load credits balance
-  const loadCredits = useCallback(async () => {
-    try {
-      const res = await fetch("/api/user/credits");
-      if (!res.ok) return;
-      const data = await res.json();
-      if (typeof data?.creditsBalance === "number") setCredits(data.creditsBalance);
-    } catch {
-      // Non-fatal
-    }
-  }, []);
-
   useEffect(() => {
     loadProducts(currentPage, currentLimit);
-    loadCredits();
-  }, [loadProducts, loadCredits, currentPage, currentLimit]);
+  }, [loadProducts, currentPage, currentLimit]);
 
   // Agent change handler — also resets to page 1
   const handleSelectAgent = useCallback((id: string) => {
@@ -155,8 +141,7 @@ export default function ProductsPage() {
       animate={{ opacity: 1, y: 0 }}
       className="space-y-6 pb-12 max-w-6xl mx-auto"
     >
-      {/* Header with Title and Credits Badge */}
-      <ProductsHeader credits={credits} />
+      <ProductsHeader />
 
       {/* Agent Selector Dropdown */}
       <div className="flex items-center justify-between">

@@ -7,6 +7,7 @@ type WorkflowNode = {
   type: string;
   parameters: Record<string, unknown>;
   onError?: string;
+  credentials?: Record<string, Record<string, unknown>>;
 };
 
 type Workflow = {
@@ -61,7 +62,7 @@ describe("file ingestion workflow", () => {
     expect(result[0].json.charCount).toBe(result[0].json.fullText.length);
   });
 
-  it("routes PDFs with no useful embedded text through Gemini OCR", () => {
+  it("routes PDFs with no useful embedded text through the metered Wallet Gateway", () => {
     const workflow = readWorkflow();
     const pdfTextCheck = getNode(workflow, "PDF Text Extracted?");
     const pdfExtractor = getNode(workflow, "PDF Extractor");
@@ -76,10 +77,22 @@ describe("file ingestion workflow", () => {
     expect(workflow.connections["Gemini PDF OCR"]?.main?.[0]?.[0]?.node).toBe("Extract PDF OCR Text");
     expect(workflow.connections["Extract PDF OCR Text"]?.main?.[0]?.[0]?.node).toBe("Normalize Text1");
     expect(ocrRequest.onError).toBe("continueErrorOutput");
+    expect(ocrRequest.parameters.url).toBe("https://chatsfly.com/api/internal/ai-gateway/v1/chat/completions");
+    expect(String(ocrRequest.parameters.jsonBody)).toContain("type: 'file'");
+    expect(String(ocrRequest.parameters.jsonBody)).toContain("engine: 'cloudflare-ai'");
     expect(String(ocrText.parameters.jsCode)).toContain("throw new Error");
-    expect(String(ocrText.parameters.jsCode)).toContain("finishReason === 'MAX_TOKENS'");
-    expect(String(ocrRequest.parameters.jsonBody)).toContain('"maxOutputTokens": 8192');
+    expect(String(ocrText.parameters.jsCode)).toContain("finish_reason === 'length'");
+    expect(String(ocrRequest.parameters.jsonBody)).toContain("max_tokens: 8192");
     expect(pdfExtractor.parameters.options).toMatchObject({ keepSource: "both", joinPages: true });
+  });
+
+  it("uses the wallet-scoped gateway for vector embeddings", () => {
+    const workflow = readWorkflow();
+    const embeddings = getNode(workflow, "Embeddings Wallet Gateway");
+
+    expect(embeddings.type).toBe("@n8n/n8n-nodes-langchain.embeddingsOpenAi");
+    expect(String(embeddings.parameters.model)).toContain("chatsfly/");
+    expect(embeddings.credentials?.openAiApi?.name).toBe("ChatsFly Wallet Gateway");
   });
 
   it("uses the pre-extracted all-worksheet text for Excel files", () => {
@@ -102,14 +115,14 @@ describe("file ingestion workflow", () => {
       ...args: string[]
     ) => (...args: unknown[]) => Promise<unknown>;
     const extractOcr = new AsyncFunction("$input", code);
-    const input = (text: string, finishReason = "STOP") => {
-      const item = { json: { candidates: [{ finishReason, content: { parts: [{ text }] } }] } };
+    const input = (text: string, finishReason = "stop") => {
+      const item = { json: { choices: [{ finish_reason: finishReason, message: { content: text } }] } };
       return { all: () => [item], first: () => item };
     };
 
     await expect(extractOcr(input("Recognized scanned document text.")))
       .resolves.toMatchObject([{ json: { text: "Recognized scanned document text." } }]);
     await expect(extractOcr(input("", "STOP"))).rejects.toThrow("OCR could not read");
-    await expect(extractOcr(input("Partial text", "MAX_TOKENS"))).rejects.toThrow("Split this PDF");
+    await expect(extractOcr(input("Partial text", "length"))).rejects.toThrow("Split this PDF");
   });
 });

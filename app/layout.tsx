@@ -7,10 +7,6 @@ import { BrandingProvider } from "@/components/branding-provider";
 import { Toaster } from "sonner";
 import { ConfirmModal } from "@/components/modals/confirm-modal";
 import { cookies } from "next/headers";
-import { Suspense } from "react";
-import { ReferralTracker } from "@/components/ReferralTracker";
-import { toPublicCatalogue } from "@/lib/domain/pricing-catalogue";
-import { getPricingCatalogue } from "@/lib/services/pricing-catalogue";
 import { getPlatformBranding } from "@/lib/services/branding";
 import { generateBrandingCss } from "@/lib/domain/branding";
 import "./globals.css";
@@ -32,11 +28,7 @@ export default async function RootLayout({
   const regionCookie = cookieStore.get("chatsfly_region")?.value;
   const initialRegion = (regionCookie === "global" ? "global" : "bd") as "bd" | "global";
 
-  // দাম এবং প্ল্যাটফর্ম ব্র্যান্ডিং একযোগে লোড করা হয়
-  const [catalogue, branding] = await Promise.all([
-    getPricingCatalogue().then(toPublicCatalogue),
-    getPlatformBranding(),
-  ]);
+  const branding = await getPlatformBranding();
 
   // Use custom favicon from branding if set, otherwise fall back to default
   const faviconHref = branding.faviconUrl ?? "/favicon.ico";
@@ -63,15 +55,12 @@ export default async function RootLayout({
             disableTransitionOnChange
           >
             <BrandingProvider initialBranding={branding}>
-              <RegionProvider initialRegion={initialRegion} initialCatalogue={catalogue}>
+              <RegionProvider initialRegion={initialRegion}>
                 <I18nProvider>
                   <LocalizedClerkProvider>
                   {children}
                   <Toaster position="top-right" richColors />
                   <ConfirmModal />
-                  <Suspense fallback={null}>
-                    <ReferralTracker />
-                  </Suspense>
                   </LocalizedClerkProvider>
                 </I18nProvider>
               </RegionProvider>

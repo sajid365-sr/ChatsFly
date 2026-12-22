@@ -264,6 +264,49 @@ export function FeatureFlagsPanel() {
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] text-muted-foreground">
+                    {t("featureFlags.userIds", "User IDs (comma separated)")}
+                  </Label>
+                  <Input
+                    value={(draft.userIds ?? []).join(", ")}
+                    onChange={(event) =>
+                      updateDraft(key, {
+                        userIds: event.target.value
+                          .split(",")
+                          .map((id) => id.trim())
+                          .filter(Boolean),
+                      })
+                    }
+                    className="h-8 text-xs rounded-xl border-primary/20"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] text-muted-foreground">
+                    {t("featureFlags.workspaceIds", "Workspace IDs (comma separated)")}
+                  </Label>
+                  <Input
+                    value={(draft.workspaceIds ?? []).join(", ")}
+                    onChange={(event) =>
+                      updateDraft(key, {
+                        workspaceIds: event.target.value
+                          .split(",")
+                          .map((id) => id.trim())
+                          .filter(Boolean),
+                      })
+                    }
+                    className="h-8 text-xs rounded-xl border-primary/20"
+                  />
+                </div>
+              </div>
+              <p className="text-[10px] text-muted-foreground">
+                {t(
+                  "featureFlags.allowlistHint",
+                  "When any role, user, or workspace allowlist is set, only matching accounts are included."
+                )}
+              </p>
+
               <div className="flex justify-end">
                 <Button
                   size="sm"

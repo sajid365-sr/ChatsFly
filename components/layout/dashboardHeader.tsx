@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useParams, useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
-import { Gift, Globe, ChevronRight, Loader2, MessageSquareWarning, Menu } from "lucide-react";
+import { Globe, ChevronRight, Loader2, MessageSquareWarning, Menu } from "lucide-react";
 import { UserButton } from "@clerk/nextjs";
 import { Button } from "@/components/ui/button";
 import { LanguageToggle } from "@/components/language-toggle";
@@ -34,7 +34,6 @@ const TAB_LABEL_KEYS: Record<string, string> = {
 };
 
 interface DashboardHeaderProps {
-  onOpenReferral: () => void;
   onOpenFeedback: () => void;
   /** মোবাইলের নেভিগেশন ড্রয়ার খোলে — ডেস্কটপে sidebar সবসময় দৃশ্যমান, তাই কেবল `md:hidden`। */
   onOpenNav: () => void;
@@ -45,7 +44,6 @@ interface DashboardHeaderProps {
 }
 
 export function DashboardHeader({
-  onOpenReferral,
   onOpenFeedback,
   onOpenNav,
   feedbackPreparing = false,
@@ -144,28 +142,6 @@ export function DashboardHeader({
 
       {/* ─── Right Side Actions ──────────────────────────────────────── */}
       <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
-        {/* Refer & Earn — desktop */}
-        <Button
-          variant="outline"
-          size="sm"
-          className="hidden md:flex h-9 rounded-full border-primary/30 text-primary hover:bg-primary/5 hover:border-primary/50 gap-1.5 px-3"
-          onClick={onOpenReferral}
-          data-testid="refer-earn-btn"
-        >
-          <Gift className="w-3.5 h-3.5" />
-          <span className="text-xs font-medium">Refer &amp; Earn</span>
-        </Button>
-
-        {/* Refer — mobile icon only */}
-        <button
-          className="md:hidden w-9 h-9 rounded-full flex items-center justify-center text-primary hover:bg-primary/5 transition-colors"
-          onClick={onOpenReferral}
-        >
-          <Gift className="w-4 h-4" />
-        </button>
-
-        <div className="h-5 w-px bg-border mx-0.5" />
-
         {/* Feedback — desktop */}
         <Button
           variant="outline"

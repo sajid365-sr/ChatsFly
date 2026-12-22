@@ -3,14 +3,10 @@
 import { useTranslation } from "react-i18next";
 import { Package } from "lucide-react";
 
-type ProductsHeaderProps = {
-  credits: number | null;
-};
-
 /**
- * Products page header — title, subtitle, and credit balance badge.
+ * Products page header — title and subtitle.
  */
-export function ProductsHeader({ credits }: ProductsHeaderProps) {
+export function ProductsHeader() {
   const { t } = useTranslation("products");
 
   return (
@@ -23,12 +19,6 @@ export function ProductsHeader({ credits }: ProductsHeaderProps) {
         <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
       </div>
 
-      {credits !== null && (
-        <div className="flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-4 py-1.5 text-sm font-medium text-primary">
-          <span className="text-xs opacity-70">Credits</span>
-          <span className="font-bold">{credits.toLocaleString()}</span>
-        </div>
-      )}
     </div>
   );
 }

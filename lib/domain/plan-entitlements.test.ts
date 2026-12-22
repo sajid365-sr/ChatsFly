@@ -75,37 +75,15 @@ describe("isPaidPlan", () => {
 });
 
 describe("planAllowsPlatform", () => {
-  it("gives the free tier exactly what its feature list names", () => {
-    // Both regions' Starter tiers: Facebook + the Web Widget, nothing else.
-    expect(planAllowsPlatform("starter", "bd", "facebook")).toBe(true);
-    expect(planAllowsPlatform("starter", "bd", "website")).toBe(true);
-    expect(planAllowsPlatform("starter", "bd", "whatsapp")).toBe(false);
-    expect(planAllowsPlatform("starter", "bd", "instagram")).toBe(false);
-    expect(planAllowsPlatform("starter", "global", "facebook")).toBe(true);
-    expect(planAllowsPlatform("starter", "global", "website")).toBe(true);
-    // ...but the widget is the only extra one. `maxIntegrationsPerChatbot: 1`
-    // is what limits the merchant to one of the two.
-    expect(planAllowsPlatform("starter", "global", "whatsapp")).toBe(false);
-  });
-
-  it("lets every paid plan through", () => {
-    for (const plan of ["business", "enterprise"]) {
-      for (const platform of ["facebook", "instagram", "whatsapp", "website", "anything"]) {
-        expect(planAllowsPlatform(plan, "bd", platform)).toBe(true);
+  it("does not restrict enabled channels based on legacy plan or region", () => {
+    for (const plan of ["starter", "growth", "business", "enterprise"]) {
+      for (const region of ["bd", "global"] as const) {
+        for (const platform of ["facebook", "instagram", "whatsapp", "website", "anything"]) {
+          expect(planAllowsPlatform(plan, region, platform)).toBe(true);
+        }
       }
     }
-    expect(planAllowsPlatform("growth", "global", "whatsapp")).toBe(true);
-  });
-
-  it("does not apply one region's limits to another region's merchant", () => {
-    // Global sells `growth`; BD does not. A merchant on it must not pick up BD
-    // Starter's Facebook-only rule just because BD is where the fallback lands.
-    expect(planAllowsPlatform("growth", "bd", "whatsapp")).toBe(true);
-  });
-
-  it("normalises the slug before comparing", () => {
     expect(planAllowsPlatform("starter", "bd", "  FACEBOOK  ")).toBe(true);
-    expect(planAllowsPlatform("starter", "bd", "WhatsApp")).toBe(false);
   });
 
   it("refuses an empty slug rather than reading it as a wildcard", () => {
@@ -115,12 +93,11 @@ describe("planAllowsPlatform", () => {
 });
 
 describe("planAllowsEcommerce", () => {
-  it("follows the feature list in both regions", () => {
-    expect(planAllowsEcommerce("starter", "bd")).toBe(false); // "No E-Commerce Integration"
-    expect(planAllowsEcommerce("business", "bd")).toBe(true); // "E-Commerce (All Couriers)"
-    expect(planAllowsEcommerce("enterprise", "bd")).toBe(true);
-    expect(planAllowsEcommerce("starter", "global")).toBe(false);
-    expect(planAllowsEcommerce("growth", "global")).toBe(true);
+  it("does not restrict ecommerce by legacy plan or region", () => {
+    for (const plan of ["starter", "growth", "business", "enterprise"]) {
+      expect(planAllowsEcommerce(plan, "bd")).toBe(true);
+      expect(planAllowsEcommerce(plan, "global")).toBe(true);
+    }
   });
 
   it("does not strip e-commerce from a merchant on a retired key", () => {

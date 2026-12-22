@@ -3,7 +3,6 @@ import { auth } from "@clerk/nextjs/server";
 
 import { db } from "@/lib/core/db";
 import { getOwnedChatbot } from "@/lib/domain/chatbot-access";
-import { getActionCredits } from "@/lib/ai/credit-resolver";
 import {
   fetchFacebookConversations,
   fetchFacebookConversationMessages,
@@ -26,12 +25,6 @@ type FBMessage = {
 const FB_PLATFORMS = ["facebook", "n8n_facebook"];
 const DB_PLATFORMS = ["whatsapp", "instagram"];
 const KNOWN_PLATFORMS = [...FB_PLATFORMS, ...DB_PLATFORMS];
-
-/**
- * Auto-Train-এর ফি — `credit-resolver.ts` থেকে।
- * ⚠️ সংখ্যাটা এখানে লিখবেন না; ওখানে বদলালেই সব জায়গায় প্রযোজ্য হবে।
- */
-const AUTO_TRAIN_FEE = getActionCredits("auto_train");
 
 /** Turns raw FB conversation messages into a single "Customer:/Owner:" transcript. */
 function buildFBTranscript(messages: FBMessage[], pageId: string): string {
@@ -104,27 +97,6 @@ export async function POST(
       );
     }
 
-    // Credit check — flat fee per run
-    const user = await db.user.findUnique({
-      where: { userId },
-      select: { creditsBalance: true },
-    });
-    if (!user) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
-    }
-
-    if (user.creditsBalance < AUTO_TRAIN_FEE) {
-      return NextResponse.json(
-        {
-          error: "Insufficient credits. Please upgrade.",
-          code: "INSUFFICIENT_CREDITS",
-          credits_required: AUTO_TRAIN_FEE,
-          credits_balance: user.creditsBalance,
-        },
-        { status: 402 }
-      );
-    }
-
     // Gather transcripts per selected platform
     const transcripts: ConversationTranscript[] = [];
 
@@ -145,7 +117,7 @@ export async function POST(
       return NextResponse.json({
         drafts: { faqs: [], sampleReplies: [], content: [] },
         warning: "no_conversations",
-        meta: { transcriptCount: 0, creditsSpent: 0 },
+        meta: { transcriptCount: 0 },
       });
     }
 
@@ -158,36 +130,9 @@ export async function POST(
         : {}),
     });
 
-    // Deduct credits + log transaction
-    await db.$transaction([
-      db.user.update({
-        where: { userId },
-        data: {
-          creditsBalance: { decrement: AUTO_TRAIN_FEE },
-          creditsUsedThisCycle: { increment: AUTO_TRAIN_FEE },
-        },
-      }),
-      db.creditTransaction.create({
-        data: {
-          userId,
-          chatbotId,
-          action_type: "auto_train",
-          model_tier: null,
-          credits_spent: AUTO_TRAIN_FEE,
-          metadata: {
-            platforms: selections.map((s) => s.platform),
-            transcriptCount: transcripts.length,
-            ...(body.scope === "workspace" && typeof body.workspaceId === "string"
-              ? { workspaceId: body.workspaceId }
-              : {}),
-          },
-        },
-      }),
-    ]);
-
     return NextResponse.json({
       drafts,
-      meta: { transcriptCount: transcripts.length, creditsSpent: AUTO_TRAIN_FEE },
+      meta: { transcriptCount: transcripts.length },
     });
   } catch (error) {
     console.error("[AUTO_TRAIN_POST]", error);

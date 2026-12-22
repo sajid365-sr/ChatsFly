@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Bot, Calendar, Globe, Mail, Shield, User as UserIcon, CheckCircle2, AlertTriangle, AlertOctagon, RefreshCw } from "lucide-react";
+import { Bot, Calendar, Globe, Mail, Shield, User as UserIcon, CheckCircle2, AlertTriangle, AlertOctagon, RefreshCw, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,12 +26,9 @@ export interface WorkspaceDetailData {
     name: string;
     email: string;
     picture?: string | null;
-    plan: string;
     region: string;
     role: string;
-    creditsBalance: number;
-    includedCredits: number;
-    creditsUsedThisCycle: number;
+    walletBalanceBdt: number;
     createdAt: string;
   };
   chatbots: Array<{
@@ -180,8 +177,9 @@ export function WorkspaceOverviewTab({ data, onRefresh }: WorkspaceOverviewTabPr
                   {data.owner.email}
                 </p>
                 <div className="mt-2 flex items-center gap-2">
-                  <Badge variant="outline" className="capitalize text-xs border-primary/20">
-                    {data.owner.plan} Plan
+                  <Badge variant="outline" className="gap-1 text-xs border-primary/20">
+                    <Wallet className="h-3 w-3" />
+                    ৳{data.owner.walletBalanceBdt.toLocaleString()} Wallet
                   </Badge>
                   <span className="text-xs text-muted-foreground">
                     Joined {new Date(data.owner.createdAt).toLocaleDateString()}

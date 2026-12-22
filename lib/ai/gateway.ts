@@ -2,11 +2,13 @@ import "server-only";
 
 import type OpenAI from "openai";
 
-import { AIError, isAIError, type AIErrorCode } from "@/lib/ai/ai-error";
+import { AIError, isAIError } from "@/lib/ai/ai-error";
 import { resolveAttemptOrder, resolvePrimaryModel } from "@/lib/ai/fallback-resolver";
+import { resolveModelPrice } from "@/lib/ai/model-pricing";
 import { getOpenRouterClient } from "@/lib/ai/openrouter-client";
-import { assertAIQuota } from "@/lib/ai/quota-guard";
 import { logAiUsage } from "@/lib/ai/usage-logger";
+import { isFeatureEnabled } from "@/lib/core/feature-flags";
+import { db } from "@/lib/core/db";
 import {
   runModelChain,
   type AttemptResult,
@@ -14,6 +16,20 @@ import {
 } from "@/lib/domain/ai-attempt-loop";
 import { DEFAULT_RETRY_POLICY, type AttemptFailure, type RetryPolicy } from "@/lib/domain/ai-retry";
 import { EMBEDDING_MODEL_ID, getTaskPolicy, type AITask } from "@/lib/domain/ai-task";
+import {
+  estimateWalletPromptTokenUpperBound,
+  estimateWalletTextTokenUpperBound,
+  MAX_WALLET_TOKEN_ENVELOPE,
+  resolveWalletUsageCost,
+} from "@/lib/domain/wallet-provider-cost";
+import {
+  estimateWalletReservationBdt,
+  reserveWalletUsage,
+  resolveWalletUsageOwner,
+  settleWalletUsage,
+  type WalletUsageOwner,
+} from "@/lib/services/wallet-usage-billing";
+import { randomUUID } from "crypto";
 
 // ══════════════════════════════════════════════════════════════════════════════
 // AI Gateway — the one door to OpenRouter
@@ -168,12 +184,15 @@ const defaultChatProvider: ChatProvider = async ({ model, messages, temperature,
   try {
     const client = getOpenRouterClient();
 
-    const params: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming = {
+    const params: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming & {
+      usage: { include: true };
+    } = {
       model,
       messages,
       ...(temperature !== undefined ? { temperature } : {}),
       ...(maxTokens !== undefined ? { max_tokens: maxTokens } : {}),
       ...(json ? { response_format: { type: "json_object" as const } } : {}),
+      usage: { include: true },
     };
 
     const completion = await client.chat.completions.create(params, { timeout: timeoutMs, maxRetries: 0 });
@@ -193,6 +212,8 @@ const defaultChatProvider: ChatProvider = async ({ model, messages, temperature,
       promptTokens,
       completionTokens,
       totalTokens: usage?.total_tokens ?? promptTokens + completionTokens,
+      providerUsage: usage,
+      generationId: completion.id,
     };
   } catch (error) {
     return toAttemptFailure(error);
@@ -202,7 +223,13 @@ const defaultChatProvider: ChatProvider = async ({ model, messages, temperature,
 const defaultEmbeddingProvider: EmbeddingProvider = async ({ model, input, timeoutMs }) => {
   try {
     const client = getOpenRouterClient();
-    const response = await client.embeddings.create({ model, input }, { timeout: timeoutMs, maxRetries: 0 });
+    const params: Parameters<typeof client.embeddings.create>[0] & {
+      usage: { include: true };
+    } = { model, input, usage: { include: true } };
+    const response = await client.embeddings.create(params, {
+      timeout: timeoutMs,
+      maxRetries: 0,
+    });
 
     const vectors = response.data.map((item) => item.embedding);
     if (vectors.length === 0) return { kind: "empty" };
@@ -216,6 +243,8 @@ const defaultEmbeddingProvider: EmbeddingProvider = async ({ model, input, timeo
       promptTokens,
       completionTokens: 0,
       totalTokens: usage?.total_tokens ?? promptTokens,
+      providerUsage: usage,
+      generationId: (response as typeof response & { id?: string }).id,
     };
   } catch (error) {
     return toAttemptFailure(error);
@@ -230,6 +259,139 @@ function retryPolicy(input: { budgetMs?: number; retry?: Partial<RetryPolicy> })
     ...(input.retry ?? {}),
     ...(input.budgetMs !== undefined ? { budgetMs: input.budgetMs } : {}),
   };
+}
+
+const PAYG_DEFAULT_MAX_TOKENS = 4096;
+
+function readUsageDetail(usage: unknown, key: string, detailKey: string): number {
+  if (!usage || typeof usage !== "object") return 0;
+  const details = (usage as Record<string, unknown>)[key];
+  if (!details || typeof details !== "object") return 0;
+  const value = (details as Record<string, unknown>)[detailKey];
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+
+async function getPaygOwner(input: {
+  userId?: string | null;
+  chatbotId?: string | null;
+  workspaceId?: string | null;
+}): Promise<WalletUsageOwner> {
+  const owner = await resolveWalletUsageOwner(input);
+  if (owner.workspaceId) {
+    const workspace = await db.workspace.findUnique({
+      where: { workspaceId: owner.workspaceId },
+      select: { status: true },
+    });
+    if (!workspace || workspace.status === "suspended") {
+      throw new AIError("workspace_suspended", "Workspace is unavailable.");
+    }
+  }
+  return owner;
+}
+
+async function reservePaygAttempt(input: {
+  owner: WalletUsageOwner;
+  modelId: string;
+  promptTokenUpperBound: number;
+  completionTokenLimit: number;
+  runId: string;
+  task: AITask;
+  attemptNumber: number;
+}): Promise<{ reservationId: string; idempotencyKey: string }> {
+  const amountBdt = await estimateWalletReservationBdt({
+    modelId: input.modelId,
+    promptTokenUpperBound: input.promptTokenUpperBound,
+    completionTokenLimit: input.completionTokenLimit,
+  });
+  const idempotencyKey = `ai:${input.runId}:${input.task}:${input.attemptNumber}`;
+  const reservation = await reserveWalletUsage({
+    userId: input.owner.userId,
+    amountBdt,
+    idempotencyKey,
+    referenceType: "ai_generation",
+    referenceId: input.runId,
+  });
+  return { reservationId: reservation.reservationId, idempotencyKey };
+}
+
+async function settlePaygAttempt(input: {
+  owner: WalletUsageOwner;
+  reservationId: string;
+  idempotencyKey: string;
+  modelId: string;
+  runId: string;
+  usage: ModelUsage;
+  providerUsage?: unknown;
+  generationId?: string;
+}): Promise<void> {
+  const price = await resolveModelPrice(input.modelId);
+  let cost: ReturnType<typeof resolveWalletUsageCost>;
+  try {
+    cost = resolveWalletUsageCost({
+      usage: input.providerUsage,
+      promptTokens: input.usage.promptTokens,
+      completionTokens: input.usage.completionTokens,
+      promptPriceUsdPerMillion: price.promptPrice,
+      completionPriceUsdPerMillion: price.completionPrice,
+    });
+  } catch (error) {
+    await settleWalletUsage({
+      userId: input.owner.userId,
+      reservationId: input.reservationId,
+      provider: "openrouter",
+      modelId: input.modelId,
+      costSource: "estimated",
+      inputTokens: input.usage.promptTokens,
+      outputTokens: input.usage.completionTokens,
+      idempotencyKey: input.idempotencyKey,
+      runId: input.runId,
+      generationId: input.generationId,
+      workspaceId: input.owner.workspaceId ?? undefined,
+    });
+    console.error("[AI_GATEWAY] provider returned invalid usage cost; settlement requires review", error);
+    throw new AIError("all_models_failed", "Provider usage could not be verified.");
+  }
+  const settlement = await settleWalletUsage({
+    userId: input.owner.userId,
+    reservationId: input.reservationId,
+    provider: "openrouter",
+    modelId: input.modelId,
+    providerCostUsd: cost.providerCostUsd,
+    costSource: cost.costSource,
+    inputTokens: input.usage.promptTokens,
+    outputTokens: input.usage.completionTokens,
+    cachedInputTokens: readUsageDetail(input.providerUsage, "prompt_tokens_details", "cached_tokens"),
+    reasoningTokens: readUsageDetail(input.providerUsage, "completion_tokens_details", "reasoning_tokens"),
+    idempotencyKey: input.idempotencyKey,
+    runId: input.runId,
+    generationId: input.generationId,
+    workspaceId: input.owner.workspaceId ?? undefined,
+  });
+  if (settlement.status !== "settled") {
+    throw new AIError("quota_exceeded", "Wallet settlement requires review before continuing.");
+  }
+}
+
+async function holdPaygAttemptForReview(input: {
+  owner: WalletUsageOwner;
+  reservationId: string;
+  idempotencyKey: string;
+  modelId: string;
+  runId: string;
+  usage?: ModelUsage;
+}): Promise<void> {
+  await settleWalletUsage({
+    userId: input.owner.userId,
+    reservationId: input.reservationId,
+    provider: "openrouter",
+    modelId: input.modelId,
+    costSource: "estimated",
+    inputTokens: input.usage?.promptTokens ?? 0,
+    outputTokens: input.usage?.completionTokens ?? 0,
+    idempotencyKey: input.idempotencyKey,
+    runId: input.runId,
+    workspaceId: input.owner.workspaceId ?? undefined,
+  });
 }
 
 // ─── Public API ───────────────────────────────────────────────────────────────
@@ -255,17 +417,21 @@ export async function callModel(input: CallModelInput): Promise<CallModelResult>
   // against zero.
   const primary = await resolvePrimaryModel(input.task, input.model);
 
-  if (!input.skipQuota) {
-    await assertAIQuota({
+  const paygEnabled = await isFeatureEnabled("payg_wallet_billing", {
+    userId: input.userId,
+    workspaceId: input.workspaceId,
+  });
+  if (!paygEnabled) {
+    throw new AIError("billing_disabled", "Wallet billing is not enabled for this account.", {
       task: input.task,
-      userId: input.userId,
-      chatbotId: input.chatbotId,
-      workspaceId: input.workspaceId,
-      modelId: primary.modelId,
-      isTestChat: input.isTestChat,
-      isFreeMessage: input.isFreeMessage,
+      model: primary.modelId,
     });
   }
+  const paygOwner = await getPaygOwner({
+    userId: input.userId,
+    chatbotId: input.chatbotId,
+    workspaceId: input.workspaceId,
+  });
 
   const order = await resolveAttemptOrder({
     task: input.task,
@@ -274,21 +440,88 @@ export async function callModel(input: CallModelInput): Promise<CallModelResult>
   });
 
   const startedAt = Date.now();
+  const runId = input.runId ?? randomUUID();
+  const paygCompletionTokenLimit = input.maxTokens ?? PAYG_DEFAULT_MAX_TOKENS;
+  const maxTokens = paygCompletionTokenLimit;
+  const promptTokenUpperBound = estimateWalletPromptTokenUpperBound(input.messages);
+  let attemptNumber = 0;
+
+  if (
+    !Number.isSafeInteger(paygCompletionTokenLimit) ||
+    paygCompletionTokenLimit < 1 ||
+    paygCompletionTokenLimit + promptTokenUpperBound > MAX_WALLET_TOKEN_ENVELOPE
+  ) {
+    throw new AIError("quota_exceeded", "AI request exceeds the supported wallet reservation limit.");
+  }
 
   const result = await runModelChain<string>({
     task: input.task,
     order,
     policy,
     startedAt,
-    attempt: (model, timeoutMs) =>
-      provider({
-        model,
-        messages: input.messages,
-        temperature: input.temperature,
-        maxTokens: input.maxTokens,
-        json: input.json,
-        timeoutMs,
-      }),
+    attempt: async (model, timeoutMs) => {
+      const reservation = await reservePaygAttempt({
+            owner: paygOwner ?? (await getPaygOwner(input)),
+            modelId: model,
+            promptTokenUpperBound,
+            completionTokenLimit: paygCompletionTokenLimit,
+            runId,
+            task: input.task,
+            attemptNumber: ++attemptNumber,
+          });
+
+      let outcome: AttemptResult<string>;
+      try {
+        outcome = await provider({
+          model,
+          messages: input.messages,
+          temperature: input.temperature,
+          maxTokens,
+          json: input.json,
+          timeoutMs,
+        });
+      } catch (error) {
+        if (paygOwner) {
+          await holdPaygAttemptForReview({
+            owner: paygOwner,
+            reservationId: reservation.reservationId,
+            idempotencyKey: reservation.idempotencyKey,
+            modelId: model,
+            runId,
+          });
+        }
+        throw error;
+      }
+
+      if (paygOwner) {
+        if (outcome.kind !== "success") {
+          await holdPaygAttemptForReview({
+            owner: paygOwner,
+            reservationId: reservation.reservationId,
+            idempotencyKey: reservation.idempotencyKey,
+            modelId: model,
+            runId,
+          });
+        } else {
+          await settlePaygAttempt({
+            owner: paygOwner,
+            reservationId: reservation.reservationId,
+            idempotencyKey: reservation.idempotencyKey,
+            modelId: model,
+            runId,
+            usage: {
+              promptTokens: outcome.promptTokens,
+              completionTokens: outcome.completionTokens,
+              totalTokens: outcome.totalTokens,
+            },
+            providerUsage: outcome.providerUsage,
+            generationId: outcome.generationId,
+          });
+        }
+      }
+
+      return outcome;
+    },
   });
 
   const latencyMs = Date.now() - startedAt;
@@ -300,9 +533,9 @@ export async function callModel(input: CallModelInput): Promise<CallModelResult>
     void logAiUsage({
       task: input.task,
       channel: input.channel?.trim() || getTaskPolicy(input.task).legacyChannel,
-      userId: input.userId ?? undefined,
+      userId: paygOwner?.userId ?? input.userId ?? undefined,
       chatbotId: input.chatbotId ?? undefined,
-      workspaceId: input.workspaceId ?? undefined,
+      workspaceId: paygOwner?.workspaceId ?? input.workspaceId ?? undefined,
       sessionId: input.sessionId ?? undefined,
       modelId: result.model,
       promptTokens: result.usage.promptTokens,
@@ -311,7 +544,7 @@ export async function callModel(input: CallModelInput): Promise<CallModelResult>
       fallbackFrom,
       isTestChat: input.isTestChat,
       isFreeMessage: input.isFreeMessage,
-      runId: input.runId,
+      runId,
     });
   }
 
@@ -336,6 +569,7 @@ export interface CallEmbeddingsInput {
   retry?: Partial<RetryPolicy>;
   skipLogging?: boolean;
   skipQuota?: boolean;
+  runId?: string;
   /** Test seam. */
   callProvider?: EmbeddingProvider;
 }
@@ -362,25 +596,90 @@ export async function callEmbeddings(input: CallEmbeddingsInput): Promise<CallEm
   const provider = input.callProvider ?? defaultEmbeddingProvider;
   const policy = retryPolicy(input);
 
-  if (!input.skipQuota) {
-    await assertAIQuota({
+  const paygEnabled = await isFeatureEnabled("payg_wallet_billing", {
+    userId: input.userId,
+    workspaceId: input.workspaceId,
+  });
+  if (!paygEnabled) {
+    throw new AIError("billing_disabled", "Wallet billing is not enabled for this account.", {
       task: "embedding",
-      userId: input.userId,
-      chatbotId: input.chatbotId,
-      workspaceId: input.workspaceId,
-      isFreeMessage: input.isFreeMessage,
     });
   }
+  const paygOwner = await getPaygOwner({
+    userId: input.userId,
+    chatbotId: input.chatbotId,
+    workspaceId: input.workspaceId,
+  });
 
   const order = await resolveAttemptOrder({ task: "embedding", primaryModelId: EMBEDDING_MODEL_ID });
   const startedAt = Date.now();
+  const runId = input.runId ?? randomUUID();
+  const promptTokenUpperBound = estimateWalletTextTokenUpperBound(input.input);
+  let attemptNumber = 0;
+
+  if (promptTokenUpperBound >= MAX_WALLET_TOKEN_ENVELOPE) {
+    throw new AIError("quota_exceeded", "Embedding input exceeds the supported wallet reservation limit.");
+  }
 
   const result = await runModelChain<number[][]>({
     task: "embedding",
     order,
     policy,
     startedAt,
-    attempt: (model, timeoutMs) => provider({ model, input: input.input, timeoutMs }),
+    attempt: async (model, timeoutMs) => {
+      const reservation = await reservePaygAttempt({
+            owner: paygOwner!,
+            modelId: model,
+            promptTokenUpperBound,
+            completionTokenLimit: 0,
+            runId,
+            task: "embedding",
+            attemptNumber: ++attemptNumber,
+          });
+      let outcome: AttemptResult<number[][]>;
+      try {
+        outcome = await provider({ model, input: input.input, timeoutMs });
+      } catch (error) {
+        if (paygOwner) {
+          await holdPaygAttemptForReview({
+            owner: paygOwner,
+            reservationId: reservation.reservationId,
+            idempotencyKey: reservation.idempotencyKey,
+            modelId: model,
+            runId,
+          });
+        }
+        throw error;
+      }
+
+      if (paygOwner) {
+        if (outcome.kind !== "success") {
+          await holdPaygAttemptForReview({
+            owner: paygOwner,
+            reservationId: reservation.reservationId,
+            idempotencyKey: reservation.idempotencyKey,
+            modelId: model,
+            runId,
+          });
+        } else {
+          await settlePaygAttempt({
+            owner: paygOwner,
+            reservationId: reservation.reservationId,
+            idempotencyKey: reservation.idempotencyKey,
+            modelId: model,
+            runId,
+            usage: {
+              promptTokens: outcome.promptTokens,
+              completionTokens: outcome.completionTokens,
+              totalTokens: outcome.totalTokens,
+            },
+            providerUsage: outcome.providerUsage,
+            generationId: outcome.generationId,
+          });
+        }
+      }
+      return outcome;
+    },
   });
 
   const latencyMs = Date.now() - startedAt;
@@ -389,9 +688,9 @@ export async function callEmbeddings(input: CallEmbeddingsInput): Promise<CallEm
     void logAiUsage({
       task: "embedding",
       channel: input.channel?.trim() || getTaskPolicy("embedding").legacyChannel,
-      userId: input.userId ?? undefined,
+      userId: paygOwner?.userId ?? input.userId ?? undefined,
       chatbotId: input.chatbotId ?? undefined,
-      workspaceId: input.workspaceId ?? undefined,
+      workspaceId: paygOwner?.workspaceId ?? input.workspaceId ?? undefined,
       modelId: result.model,
       promptTokens: result.usage.promptTokens,
       completionTokens: 0,

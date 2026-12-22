@@ -19,7 +19,6 @@ import {
   type TaskBreakdownRow,
   type WorkspaceCostRow,
 } from "@/lib/domain/observability";
-import { computeUnitEconomics } from "@/lib/domain/unit-economics";
 
 /**
  * Observability queries
@@ -74,7 +73,16 @@ export async function getObservabilityReport(
   const where = buildUsageWhere(filters);
   const usdToBdtRate = await getUsdToBdtRate();
 
-  const [totalsAgg, taskRows, fallbackRows, modelRows, workspaceRows, costSourceRows, latencyRows] =
+  const [
+    totalsAgg,
+    taskRows,
+    fallbackRows,
+    modelRows,
+    workspaceRows,
+    costSourceRows,
+    latencyRows,
+    settlementRows,
+  ] =
     await Promise.all([
       db.aIUsageLog.aggregate({
         where,
@@ -83,7 +91,6 @@ export async function getObservabilityReport(
           promptTokens: true,
           completionTokens: true,
           costUsd: true,
-          creditsDeducted: true,
         },
         _count: { id: true },
       }),
@@ -124,6 +131,20 @@ export async function getObservabilityReport(
         select: { latencyMs: true, task: true, channel: true },
         orderBy: { createdAt: "desc" },
         take: MAX_LATENCY_SAMPLE,
+      }),
+      db.walletUsageSettlement.groupBy({
+        by: ["workspaceId"],
+        where: {
+          status: "settled",
+          settledAt: { gte: filters.from, lte: filters.to },
+          workspaceId: { not: null },
+        },
+        _sum: {
+          providerCostBdt: true,
+          billedAmountBdt: true,
+          markupBdt: true,
+        },
+        _count: { id: true },
       }),
     ]);
 
@@ -228,11 +249,28 @@ export async function getObservabilityReport(
     .sort((a, b) => b.costUsd - a.costUsd);
 
   // ── Workspaces ─────────────────────────────────────────────────────────────
-  // Loaded by public id because `AIUsageLog.workspaceId` stores that, not the
-  // row id. Owners are included so each line can be priced against its own plan.
+  // AIUsageLog and Wallet settlements both store the public workspace id.
   const workspaceIds = workspaceRows
     .map((row) => row.workspaceId)
     .filter((id): id is string => typeof id === "string" && id.length > 0);
+
+  const settlementByWorkspaceId = new Map(
+    settlementRows.flatMap((row) =>
+      row.workspaceId
+        ? [
+            [
+              row.workspaceId,
+              {
+                calls: row._count.id,
+                providerCostBdt: row._sum.providerCostBdt?.toNumber() ?? 0,
+                billedAmountBdt: row._sum.billedAmountBdt?.toNumber() ?? 0,
+                markupBdt: row._sum.markupBdt?.toNumber() ?? 0,
+              },
+            ] as const,
+          ]
+        : [],
+    ),
+  );
 
   const workspaces = workspaceIds.length
     ? await db.workspace.findMany({
@@ -240,7 +278,7 @@ export async function getObservabilityReport(
         select: {
           workspaceId: true,
           name: true,
-          user: { select: { email: true, plan: true, region: true } },
+          user: { select: { email: true } },
         },
       })
     : [];
@@ -249,6 +287,7 @@ export async function getObservabilityReport(
 
   const allWorkspaces: WorkspaceCostRow[] = workspaceRows.map((row) => {
     const workspace = row.workspaceId ? workspaceById.get(row.workspaceId) : undefined;
+    const settlement = row.workspaceId ? settlementByWorkspaceId.get(row.workspaceId) : undefined;
     const costUsd = row._sum.costUsd ?? 0;
 
     return {
@@ -257,28 +296,22 @@ export async function getObservabilityReport(
       // be charged to anyone, which is worth seeing rather than hiding.
       name: workspace?.name ?? (row.workspaceId ? row.workspaceId : "Unattributed"),
       ownerEmail: workspace?.user.email ?? null,
-      plan: workspace?.user.plan ?? null,
-      region: workspace?.user.region ?? null,
       calls: row._count.id ?? 0,
       totalTokens: row._sum.totalTokens ?? 0,
       costUsd: round(costUsd, 4),
       costBdt: usdToBdt(costUsd, usdToBdtRate),
-      economics: workspace
-        ? computeUnitEconomics({
-            plan: workspace.user.plan,
-            region: workspace.user.region,
-            usdToBdtRate,
-            costUsd,
-          })
-        : null,
+      walletCalls: settlement?.calls ?? 0,
+      walletProviderCostBdt: settlement?.providerCostBdt ?? null,
+      walletBilledAmountBdt: settlement?.billedAmountBdt ?? null,
+      walletMarkupBdt: settlement?.markupBdt ?? null,
+      walletMarginPercent:
+        settlement && settlement.billedAmountBdt > 0
+          ? Math.round((settlement.markupBdt / settlement.billedAmountBdt) * 100)
+          : null,
     };
   });
 
   const topWorkspaces = [...allWorkspaces].sort((a, b) => b.costUsd - a.costUsd).slice(0, TOP_WORKSPACES);
-
-  // Platform revenue context, from every workspace in the window, not just the
-  // ten on screen — and stated with the number we could not price.
-  const priced = allWorkspaces.filter((row) => row.economics?.revenueBasis === "plan");
 
   return {
     range: {
@@ -293,7 +326,6 @@ export async function getObservabilityReport(
       completionTokens: totalsAgg._sum.completionTokens ?? 0,
       costUsd: round(totalCostUsd, 4),
       costBdt: usdToBdt(totalCostUsd, usdToBdtRate),
-      creditsDeducted: totalsAgg._sum.creditsDeducted ?? 0,
       workspaces: workspaceIds.length,
       legacyTaskRows: byTask.reduce((sum, row) => sum + row.legacyTaskRows, 0),
       fallback: summarizeFallbacks(
@@ -302,13 +334,7 @@ export async function getObservabilityReport(
       ),
       latency,
     },
-    revenue: {
-      totalMrrBdt: round(
-        priced.reduce((sum, row) => sum + (row.economics?.revenueBdt ?? 0), 0),
-        2,
-      ),
-      pricedWorkspaces: priced.length,
-      unpricedWorkspaces: allWorkspaces.length - priced.length,
+    currency: {
       usdToBdtRate,
     },
     byTask,

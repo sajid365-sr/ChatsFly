@@ -6,7 +6,6 @@ import {
   Cpu,
   DollarSign,
   BarChart3,
-  AlertTriangle,
   TrendingUp,
   Layers,
   Activity,
@@ -26,7 +25,6 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { formatLatency } from "@/lib/domain/observability";
-import type { RevenueBasis } from "@/lib/domain/plan-revenue";
 import { type WorkspaceDetailData } from "./WorkspaceOverviewTab";
 import { cn } from "@/lib/utils";
 
@@ -90,19 +88,14 @@ export interface AIUsageLogItem {
 }
 
 export interface FinancialsSummaryData {
-  monthlyRevenueBdt: number;
-  /** `plan` (a real price) | `custom` (negotiated) | `unknown` (not in catalogue). */
-  revenueBasis: RevenueBasis;
-  totalCostUsd: number;
-  totalCostBdt: number;
-  /** `null` when the plan's price cannot be read — see `lib/domain/unit-economics.ts`. */
-  netProfitBdt: number | null;
-  /** `null` when there is no revenue to divide by, or revenue is unknown. */
-  netMarginPercent: number | null;
+  walletBilledBdt: number;
+  providerCostUsd: number;
+  providerCostBdt: number;
+  markupBdt: number;
+  marginPercent: number | null;
   totalPromptTokens: number;
   totalCompletionTokens: number;
   totalTokens: number;
-  isHighCostAlert: boolean;
 }
 
 interface CostAnalyticsTabProps {
@@ -208,28 +201,6 @@ const CHANNEL_CONFIG: Record<
   },
 };
 
-/**
- * What to say under the revenue figure, per kind of pricing.
- *
- * The three cases look identical as numbers — all three render either a price or
- * a dash — so the sentence beneath is the only thing telling an operator whether
- * they are looking at a real list price, a negotiated deal, or a gap in our data.
- */
-const REVENUE_BASIS_HINT: Record<RevenueBasis, { key: string; fallback: string }> = {
-  plan: {
-    key: "workspaces.analytics.revenueFromPlan",
-    fallback: "This workspace's monthly plan price",
-  },
-  custom: {
-    key: "workspaces.analytics.revenueCustom",
-    fallback: "Negotiated pricing — there is no list price to read",
-  },
-  unknown: {
-    key: "workspaces.analytics.revenueUnknown",
-    fallback: "Plan key is not in this region's catalogue",
-  },
-};
-
 /** Colours for the margin card, on theme tokens rather than palette classes. */
 function marginTone(marginPercent: number | null): { text: string; icon: string } {
   if (marginPercent === null) return { text: "text-muted-foreground", icon: "text-muted-foreground" };
@@ -245,11 +216,6 @@ export function CostAnalyticsTab({
   usageLogs = [],
 }: CostAnalyticsTabProps) {
   const { t } = useTranslation("admin");
-
-  // A revenue figure only exists when the plan has a price we can read. See
-  // `lib/domain/unit-economics.ts` for why "custom" and "unknown" have none.
-  const revenueIsKnown = financials.revenueBasis === "plan";
-  const revenueHint = REVENUE_BASIS_HINT[financials.revenueBasis];
 
   const [selectedChannel, setSelectedChannel] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -284,20 +250,22 @@ export function CostAnalyticsTab({
 
   return (
     <div className="space-y-6">
-      {/* Financial Unit Economics Cards */}
+      {/* Current economics are derived from completed Wallet settlements. */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="border-primary/10 bg-card/60 backdrop-blur-xl transition-all duration-300 hover:border-primary/30">
           <CardHeader className="py-4">
             <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <DollarSign className={cn("h-3.5 w-3.5", revenueIsKnown ? "text-success" : "text-muted-foreground")} />
-              {t("workspaces.analytics.revenueTitle", "Subscriber Revenue (MRR)")}
+              <DollarSign className="h-3.5 w-3.5 text-success" />
+              {t("workspaces.analytics.revenueTitle", "Wallet usage billed")}
             </CardTitle>
           </CardHeader>
           <CardContent className="pb-4">
             <p className="text-2xl font-bold text-foreground">
-              {revenueIsKnown ? `৳${financials.monthlyRevenueBdt.toLocaleString()}` : "—"}
+              ৳{financials.walletBilledBdt.toLocaleString()}
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">{t(revenueHint.key, revenueHint.fallback)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t("workspaces.analytics.walletBilledSub", "Settled usage only")}
+            </p>
           </CardContent>
         </Card>
 
@@ -305,16 +273,16 @@ export function CostAnalyticsTab({
           <CardHeader className="py-4">
             <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
               <Cpu className="h-3.5 w-3.5 text-info" />
-              {t("workspaces.analytics.apiCostTitle", "OpenRouter API Cost")}
+              {t("workspaces.analytics.apiCostTitle", "AI provider cost")}
             </CardTitle>
           </CardHeader>
           <CardContent className="pb-4">
             <p className="text-2xl font-bold text-foreground">
-              ৳{financials.totalCostBdt.toLocaleString()}
+              ৳{financials.providerCostBdt.toLocaleString()}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
               {t("workspaces.analytics.apiCostSub", "${{usd}} USD metered", {
-                usd: financials.totalCostUsd,
+                usd: financials.providerCostUsd,
               })}
             </p>
           </CardContent>
@@ -326,9 +294,7 @@ export function CostAnalyticsTab({
               <TrendingUp
                 className={cn(
                   "h-3.5 w-3.5",
-                  financials.netProfitBdt === null
-                    ? "text-muted-foreground"
-                    : financials.netProfitBdt >= 0
+                  financials.markupBdt >= 0
                       ? "text-success"
                       : "text-destructive"
                 )}
@@ -337,24 +303,13 @@ export function CostAnalyticsTab({
             </CardTitle>
           </CardHeader>
           <CardContent className="pb-4">
-            {financials.netProfitBdt === null ? (
-              <p className="text-2xl font-bold text-muted-foreground">—</p>
-            ) : (
-              <p
-                className={cn(
-                  "text-2xl font-bold",
-                  financials.netProfitBdt >= 0 ? "text-success" : "text-destructive"
-                )}
-              >
-                {financials.netProfitBdt >= 0
-                  ? `+৳${financials.netProfitBdt.toLocaleString()}`
-                  : `-৳${Math.abs(financials.netProfitBdt).toLocaleString()}`}
-              </p>
-            )}
+            <p className={cn("text-2xl font-bold", financials.markupBdt >= 0 ? "text-success" : "text-destructive")}>
+              {financials.markupBdt >= 0
+                ? `+৳${financials.markupBdt.toLocaleString()}`
+                : `-৳${Math.abs(financials.markupBdt).toLocaleString()}`}
+            </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              {financials.netProfitBdt === null
-                ? t("workspaces.analytics.profitUnmeasurable", "No plan price to subtract the cost from")
-                : t("workspaces.analytics.profitSub", "Revenue minus LLM API spend")}
+            {t("workspaces.analytics.profitSub", "Wallet amount billed minus provider cost")}
             </p>
           </CardContent>
         </Card>
@@ -362,24 +317,19 @@ export function CostAnalyticsTab({
         <Card className="border-primary/10 bg-card/60 backdrop-blur-xl transition-all duration-300 hover:border-primary/30">
           <CardHeader className="py-4">
             <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <BarChart3 className={cn("h-3.5 w-3.5", marginTone(financials.netMarginPercent).icon)} />
+              <BarChart3 className={cn("h-3.5 w-3.5", marginTone(financials.marginPercent).icon)} />
               {t("workspaces.analytics.marginTitle", "Profit Margin %")}
             </CardTitle>
           </CardHeader>
           <CardContent className="pb-4">
             <div className="flex items-center gap-2">
-              <span className={cn("text-2xl font-bold", marginTone(financials.netMarginPercent).text)}>
-                {financials.netMarginPercent === null ? "—" : `${financials.netMarginPercent}%`}
+              <span className={cn("text-2xl font-bold", marginTone(financials.marginPercent).text)}>
+                {financials.marginPercent === null ? "—" : `${financials.marginPercent}%`}
               </span>
-              {financials.isHighCostAlert && (
-                <Badge variant="destructive" className="text-[10px] h-5 gap-1">
-                  <AlertTriangle className="h-3 w-3" /> {t("workspaces.analytics.highRisk", "High Risk")}
-                </Badge>
-              )}
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              {financials.netMarginPercent === null
-                ? t("workspaces.analytics.marginUnmeasurable", "Not measurable for this plan")
+              {financials.marginPercent === null
+                ? t("workspaces.analytics.marginUnmeasurable", "No settled Wallet usage")
                 : t("workspaces.analytics.marginSub", "{{tokens}} total tokens processed", {
                     tokens: financials.totalTokens.toLocaleString(),
                   })}
@@ -471,10 +421,10 @@ export function CostAnalyticsTab({
           <div>
             <CardTitle className="text-base font-semibold flex items-center gap-2">
               <Activity className="h-4 w-4 text-primary" />
-              {t("workspaces.analytics.liveLogTitle", "Live OpenRouter Generations Log")} ({filteredLogs.length})
+              {t("workspaces.analytics.liveLogTitle", "Historical AI Usage Logs")} ({filteredLogs.length})
             </CardTitle>
             <CardDescription>
-              {t("workspaces.analytics.liveLogDesc", "Real-time token consumption, OpenRouter cost & merchant credit deductions")}
+              {t("workspaces.analytics.liveLogDesc", "Historical model usage and provider cost records; current billing is shown from Wallet settlements above.")}
             </CardDescription>
           </div>
 
@@ -541,7 +491,7 @@ export function CostAnalyticsTab({
                     <th className="px-4 py-3">{t("workspaces.analytics.colFallback", "Fallback")}</th>
                     <th className="px-4 py-3">{t("workspaces.analytics.colCostUsd", "API Cost (USD)")}</th>
                     <th className="px-4 py-3">{t("workspaces.analytics.colCostBdt", "API Cost (BDT)")}</th>
-                    <th className="px-4 py-3 text-right">{t("workspaces.analytics.colCredits", "Credits Deducted")}</th>
+                    <th className="px-4 py-3 text-right">{t("workspaces.analytics.colCredits", "Legacy credits")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/40">
@@ -646,17 +596,12 @@ export function CostAnalyticsTab({
                           ৳{log.costBdt.toFixed(2)}
                         </td>
                         <td className="px-4 py-3 text-right">
-                          {log.isFreeMessage ? (
-                            <Badge variant="secondary" className="text-[10px]">
-                              {t("workspaces.analytics.freeOffer", "Free")}
+                          {log.creditsDeducted > 0 ? (
+                            <Badge variant="outline" className="text-[10px]">
+                              -{log.creditsDeducted} {t("workspaces.analytics.creditsSuffix", "historical credits")}
                             </Badge>
                           ) : (
-                            <Badge
-                              variant="destructive"
-                              className="bg-destructive/10 text-destructive border-destructive/20 text-[11px] font-semibold"
-                            >
-                              -{log.creditsDeducted} {t("workspaces.analytics.creditsSuffix", "credits")}
-                            </Badge>
+                            <span className="text-muted-foreground">—</span>
                           )}
                         </td>
                       </tr>

@@ -64,17 +64,8 @@ export function WhatsAppCostPanel({
   const isOff = feeBdtPerMessage <= 0;
 
   /**
-   * Credits one WhatsApp reply costs once the free tier is exhausted, per paid
-   * BD plan — computed from the *code defaults* in `plan-config.ts`.
-   *
-   * ⚠️ The caveat is shown on screen, not hidden: `/admin/pricing` can override
-   *    any plan's price, and the charge path reads the overridden value. This
-   *    figure is therefore an estimate for the default catalogue, which is the
-   *    honest thing to label it as.
-   *
-   * ⚠️ `messagesBeforeThisOne: freeMessages` is the *first* billable message —
-   *    i.e. the smallest non-zero surcharge. Passing `0` here would report 0
-   *    credits for every plan, which is the one answer that is never useful.
+   * Legacy credit-equivalent estimate based on the default plan catalogue.
+   * It is not a PAYG Wallet rate and must not be used to calculate Wallet charges.
    */
   const estimates = getPlansForRegion("bd")
     .filter((plan) => isPaidPlan(plan.key))

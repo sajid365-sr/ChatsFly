@@ -37,6 +37,8 @@ export interface AttemptSuccess<T> {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
+  providerUsage?: unknown;
+  generationId?: string;
 }
 
 export type AttemptResult<T> = AttemptSuccess<T> | AttemptFailure;
@@ -61,6 +63,8 @@ export interface RunModelChainResult<T> {
   /** The model that answered. */
   model: string;
   usage: ModelUsage;
+  providerUsage?: unknown;
+  generationId?: string;
   /** Every model tried, in order — a repeat appears once per retry. */
   tried: string[];
 }
@@ -164,6 +168,10 @@ export async function runModelChain<T>({
             completionTokens: outcome.completionTokens,
             totalTokens: outcome.totalTokens,
           },
+          ...(outcome.providerUsage !== undefined
+            ? { providerUsage: outcome.providerUsage }
+            : {}),
+          ...(outcome.generationId ? { generationId: outcome.generationId } : {}),
           tried,
         };
       }

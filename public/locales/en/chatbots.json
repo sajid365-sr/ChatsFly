@@ -1,11 +1,8 @@
 {
   "title": "AI Agents",
   "newChatbot": "New AI Agent",
-  "planLimitsTitle": "Plan Limits & Usage",
-  "planLimitsDesc": "You are currently on the <0>{{plan}}</0> plan. You can create up to <1>{{botsLimit}}</1> AI Agent{{botsPlural}} and connect <2>{{integrationsLimit}}</2> Integration{{integrationsPlural}} per AI Agent.",
   "chatbots": "AI Agents",
   "integrations": "Integrations",
-  "limitReachedTooltip": "You have reached your limit of {{limit}} AI Agent{{plural}} for this plan.",
   "table": {
     "botName": "Bot Name",
     "lastModified": "Last Modified",
@@ -219,8 +216,8 @@
     "name_placeholder": "e.g. Trendirect Support",
     "name_required": "Please enter a name.",
     "quota": "{{used}} of {{limit}} agents used",
-    "quota_unlimited": "{{used}} agents created · Unlimited",
-    "limit_reached": "You've reached your plan's agent limit.",
+    "quota_unlimited": "No AI Agent limit · AI usage is billed from Wallet.",
+    "limit_reached": "AI Agent creation is currently unavailable.",
     "btn_create": "Create",
     "btn_creating": "Creating…",
     "btn_cancel": "Cancel",

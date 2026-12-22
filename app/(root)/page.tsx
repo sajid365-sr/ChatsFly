@@ -54,14 +54,14 @@ export default function LandingPage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
           >
-            {/* Eyebrow & Free Trial Badge */}
+            {/* Eyebrow & PAYG badge */}
             <div className="flex flex-wrap items-center gap-2 mb-6">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-medium border border-primary/20 shadow-sm">
                 <Sparkles className="w-3.5 h-3.5" /> {t("hero.eyebrow")}
               </div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-medium border border-emerald-500/30">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                {t("hero.trialBadge")}
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-medium border border-primary/20">
+                <span className="w-2 h-2 rounded-full bg-primary" />
+                {t("hero.billingBadge")}
               </div>
             </div>
 
@@ -172,7 +172,7 @@ export default function LandingPage() {
             Ship a smart AI Sales Agent in under 10 minutes.
           </h2>
           <p className="mt-3 opacity-90 text-sm sm:text-base max-w-xl mx-auto">
-            Start with our 3-day free trial. No credit card required. Cancel anytime.
+            {t("finalCta.subtitle")}
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
             {isSignedIn ? (
@@ -193,7 +193,7 @@ export default function LandingPage() {
                   className="rounded-full bg-white text-primary hover:bg-white/90 px-8 font-semibold shadow-lg"
                   data-testid="bottom-cta"
                 >
-                  Start 3-Day Free Trial
+                  {t("finalCta.button")}
                 </Button>
               </Link>
             )}

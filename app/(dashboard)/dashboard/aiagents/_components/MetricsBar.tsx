@@ -12,10 +12,7 @@ interface MetricsBarProps {
 export function MetricsBar({ bots, usage }: MetricsBarProps) {
   const { t } = useTranslation("chatbots");
 
-  // Total chatbots count vs plan limit
   const botsCount = bots.length;
-  const botsLimit =
-    usage?.includedChatbots === Infinity ? "∞" : (usage?.includedChatbots ?? "—");
 
   // Total connected integrations across all bots
   const activeChannels = bots.reduce(
@@ -26,15 +23,12 @@ export function MetricsBar({ bots, usage }: MetricsBarProps) {
   // Monthly conversations from usage API (if available)
   const monthlyConversations: number = usage?.monthlyConversations ?? 0;
 
-  // Plan name for subtext on first card (e.g. "Business Plan")
-  const planName: string | null = usage?.plan ?? null;
-
   const metrics = [
     {
       icon: Bot,
       label: t("metrics.totalChatbots", "Total AI Agents"),
-      value: `${botsCount} / ${botsLimit}`,
-      subtext: planName ? `${planName} Plan` : null,
+      value: botsCount.toLocaleString(),
+      subtext: null,
       iconClass: "text-primary",
       bgClass: "bg-primary/10",
     },

@@ -59,6 +59,8 @@ import enAuth from "../../public/locales/en/auth.json";
 import bnAuth from "../../public/locales/bn/auth.json";
 import enWorkspaceSetup from "../../public/locales/en/workspace-setup.json";
 import bnWorkspaceSetup from "../../public/locales/bn/workspace-setup.json";
+import enWalletUsage from "../../public/locales/en/wallet-usage.json";
+import bnWalletUsage from "../../public/locales/bn/wallet-usage.json";
 
 const resources = {
   en: {
@@ -90,6 +92,7 @@ const resources = {
     discounts: enDiscounts,
     auth: enAuth,
     "workspace-setup": enWorkspaceSetup,
+    "wallet-usage": enWalletUsage,
   },
   bn: {
     chatbots: bnChatbots,
@@ -120,6 +123,7 @@ const resources = {
     discounts: bnDiscounts,
     auth: bnAuth,
     "workspace-setup": bnWorkspaceSetup,
+    "wallet-usage": bnWalletUsage,
   },
 };
 

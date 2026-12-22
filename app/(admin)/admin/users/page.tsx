@@ -15,7 +15,7 @@ import { AdminUserRow, UserEditDialog } from "@/components/admin/UserEditDialog"
 type UsersResponse = {
   users: AdminUserRow[];
   pagination: { page: number; totalPages: number; total: number };
-  stats: { total: number; byPlan: Record<string, number> };
+  stats: { total: number; byRole: Record<string, number> };
   permissions: { canManageRoles: boolean };
 };
 
@@ -97,11 +97,11 @@ export default function AdminUsersPage() {
           </div>
           <p className="mt-2 text-2xl font-bold">{data?.stats.total ?? 0}</p>
         </div>
-        {Object.entries(data?.stats.byPlan ?? {})
+        {Object.entries(data?.stats.byRole ?? {})
           .slice(0, 2)
-          .map(([plan, count]) => (
-            <div key={plan} className="rounded-2xl border border-primary/10 bg-card/60 p-4">
-              <p className="text-xs font-medium capitalize text-muted-foreground">{plan}</p>
+          .map(([role, count]) => (
+            <div key={role} className="rounded-2xl border border-primary/10 bg-card/60 p-4">
+              <p className="text-xs font-medium capitalize text-muted-foreground">{role}</p>
               <p className="mt-2 text-2xl font-bold">{count}</p>
             </div>
           ))}
@@ -130,9 +130,6 @@ export default function AdminUsersPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold">{user.name}</span>
-                      <Badge variant="outline" className="capitalize text-[10px]">
-                        {user.plan}
-                      </Badge>
                       {user.role !== "user" && (
                         <Badge className="text-[10px]">{user.role}</Badge>
                       )}
@@ -146,9 +143,7 @@ export default function AdminUsersPage() {
                         <Bot className="h-3 w-3" />
                         {user._count.chatbots} AI Agents
                       </span>
-                      <span>
-                        {user.creditsBalance.toLocaleString()} credits
-                      </span>
+                      <span>{user._count.workspaces} Workspaces</span>
                     </div>
                   </div>
                 </button>

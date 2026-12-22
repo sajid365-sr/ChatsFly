@@ -198,17 +198,16 @@ describe("startTrialIfEligible — refusals write nothing", () => {
     expectNoWrite();
   });
 
-  it("refuses a channel the plan does not include", async () => {
-    // ⚠️ নিয়মটি plan-এর `allowedPlatforms` থেকেই আসে, এখানে নকল করা নয় — যে
-    //    channel তিনি connect করতে পারছেন না, তার জন্য allowance চাওয়ার
-    //    প্রশ্নই ওঠে না। BD Starter: facebook + website, WhatsApp নয়।
+  it("does not apply legacy plan channel limits", async () => {
     findUnique.mockResolvedValue(user());
+    updateMany.mockResolvedValue({ count: 1 });
 
     expect(await startTrialIfEligible("u1", "whatsapp")).toEqual({
-      started: false,
-      reason: "platform_not_allowed",
+      started: true,
+      days: 3,
+      endsAt: new Date(2026, 9, 18, 10, 0, 0),
     });
-    expectNoWrite();
+    expect(updateMany).toHaveBeenCalledTimes(1);
   });
 });
 

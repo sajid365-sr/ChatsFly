@@ -24,7 +24,7 @@ export function ObservabilityKpiCards({ report }: { report: ObservabilityReport 
   const { t } = useTranslation("observability");
   const prefersReducedMotion = useReducedMotion();
 
-  const { totals, revenue } = report;
+  const { totals, currency } = report;
   const fallbackRate = formatPercent(totals.fallback.rate);
 
   const cards = [
@@ -34,7 +34,7 @@ export function ObservabilityKpiCards({ report }: { report: ObservabilityReport 
       value: `৳${totals.costBdt.toLocaleString()}`,
       hint: t("kpi.costHint", "${{usd}} USD metered at ৳{{rate}}/USD", {
         usd: totals.costUsd.toFixed(2),
-        rate: revenue.usdToBdtRate,
+        rate: currency.usdToBdtRate,
       }),
       icon: Coins,
       tone: "text-info",

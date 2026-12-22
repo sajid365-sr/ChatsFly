@@ -1,8 +1,8 @@
 # PAYG Wallet — Developer Handoff
 
-**Last updated:** 21 December 2026
+**Last updated:** 22 December 2026
 **Working branch:** `feature/payg-wallet-billing`
-**Next implementation phase:** Phase 2 — Central usage metering & settlement
+**Current phase:** Phase 7 code retirement and approved database migration complete; Phase 8 verification underway, rollout pending
 
 ## Read first
 
@@ -14,13 +14,28 @@
 
 - **Phase 0:** codebase/call-path inventory; EPS unit and n8n workflow contract baselines; user-performed EPS sandbox checkout/status verification. No production payment.
 - **Phase 1:** additive Wallet Prisma models, Decimal pricing/refund helpers, migration SQL and focused tests.
+- **Phase 2:** Decimal provider-cost resolution prefers OpenRouter `usage.cost`, with an explicitly estimated token-price fallback. A server-only Wallet service and feature-flagged Next.js/n8n gateways reserve and settle provider attempts. The initial additive migration and database-backed concurrency/replay tests passed against `ChatsFly`.
+- **Phase 3:** EPS Wallet top-up, exactly-once crediting, history/receipt, amount validation and database verification.
+- **Phase 4:** Wallet refund request/state handling, ledger corrections, manual EPS execution and database verification.
+- **Phase 5:** Admin pricing/economics, usage review/audit, wallet adjustments/suspension and ledger inspection; additive audit migration deployed and database verified.
+- **Phase 6:** Merchant Wallet usage dashboard, low-balance CTA, localized email/in-app alerts, channel preferences, top-up/refund notifications and database verification.
+- **Phase 7 (code complete):** Public pricing and landing copy are PAYG/BDT-only; public pricing API exposes only the BDT minimum top-up; `/admin/pricing` redirects to Wallet billing; legacy Admin billing writes return 410; plan/credit checkout, trial/reset/downgrade cron routes, obsolete EPS sandbox routes and referral tracking were retired. Legacy invoice details are read-only. Admin workspace economics and AI observability use settled Wallet billing rather than subscription plan prices. Historical database rows remain intact.
 - Confirmed policy: account-level merchant wallet shared by all workspaces; BDT; ৳50 minimum top-up; EPS only; no trial; manual initial FX ৳125/USD; initial 5% markup configurable from 0–100%; all merchant-initiated AI calls billable; provider-reported cost preferred and estimated fallback explicitly marked.
 
 ## Current implementation boundary
 
-- Wallet data model and pure calculation helpers exist, but **no application route or AI call path reads, reserves or debits a Wallet yet**.
-- The new SQL file at `prisma/migrations/20261221151903_payg_wallet_billing/migration.sql` has **not** been applied to any database.
-- `prisma migrate status` against the configured local connection reports that the connected `ChatsFly` database is not managed by Prisma Migrate. Project context identifies `ChatsFly_dev` as a separate development database. Do not apply this migration until the intended target and migration-history baseline/adoption strategy have been reviewed.
+- The `payg_wallet_billing` feature flag defaults to **off**. Keep it off until Phase 8 rollout is explicitly approved.
+- Next.js provider attempts and the internal `/api/internal/ai-gateway/v1` OpenAI-compatible chat/embedding routes use the Wallet service for reserve → provider → settle. Provider-reported OpenRouter cost is preferred; missing/ambiguous usage or an over-reservation remains held for review.
+- Of the currently running workflows, `Core-AI-Brain` and `Source-File-Upload` make provider calls and their local exports now route chat, image/audio, PDF OCR, and embedding calls through the gateway. `Facebook-Integration`, `WhatsApp-Integration`, `Instagram-Integration`, and `Web-Playground-Integration` invoke Core-AI-Brain and need no direct provider changes; Core derives channel from `channel` or `platform`. `Typing-Keepalive` only maintains the channel typing indicator and is not billable AI usage. These are importable JSON edits only; no active n8n workflow was changed or published.
+- `Core-AI-Brain` sends `billingMode: "wallet_gateway"` to the Automation Gate and usage callback. When the flag is enabled, this prevents legacy credit checks/charges from duplicating per-request Wallet settlement.
+- Create an n8n OpenAI API credential named `ChatsFly Wallet Gateway`; use the intended app host plus `/api/internal/ai-gateway/v1` and that environment's `N8N_CALLBACK_SECRET` as the API key. Do not use the production host for staging. The authenticated `GET /models` route returns an empty model list only for n8n credential validation; it does not test OpenRouter connectivity or enable billing. Actual chat and embedding requests use POST routes and still require the Wallet flag and provider configuration. Create/confirm a Header Auth credential named `Callback Secret` that sends `x-callback-secret` with the same environment secret.
+- Importing the changed workflows while the flag is off will make gateway-backed AI calls fail closed. Keep them out of the active instance until Wallet funding, gateway credentials, and the intended application host are ready.
+- The additive SQL migration at `prisma/migrations/20261221151903_payg_wallet_billing/migration.sql` was applied to the user-confirmed `ChatsFly` pre-launch database through the SSH tunnel. No existing wallet, credit, payment, refund, or usage data was reset or translated.
+- The additive migrations `20261222120000_payg_usage_review_audit` and `20261222120001_wallet_low_balance_alerts` were applied to the user-confirmed `ChatsFly` database through the active tunnel. `20261222120002_retire_legacy_billing_defaults` was subsequently applied to `ChatsFly` after explicit user approval; it changes column defaults only and did not rewrite existing rows.
+- `prisma migrate dev` cannot rebuild the historical shadow database because the old `20261023000000_add_chat_session_status` migration references a `chatbot` schema before it exists. No migration from that failed command was applied; reviewed SQL migrations were deployed with `prisma migrate deploy`.
+- `prisma.config.ts` points Prisma to `prisma/migrations`. After applying the Phase 7 migration, `prisma migrate status` confirmed that `ChatsFly` is up to date.
+- `prisma migrate diff` still reports the pre-existing `Chunk.id` default expression mismatch and the raw GIN full-text index as absent from the Prisma datamodel. The index exists in the database and is intentionally defined by SQL; these unrelated schema-diff findings were not changed.
+- The opt-in [database integration suite](../../lib/services/wallet-usage-billing.integration.test.ts) passed 16/16 tests against `ChatsFly`, including EPS top-up, manual refund completion/failure, review audit fields and low-balance alert deduplication/recovery. The low-balance test scopes its scan to its temporary fixture and cleans up its records.
 - No legacy credit, plan, payment, refund or usage data has been reset or deleted.
 - The approved feature branch is local work intended to be pushed for continuation; do not push to `dev` or `main` directly.
 
@@ -34,30 +49,75 @@
 
 The model uses BDT values at 8 decimal places and USD provider cost at 12 decimal places. It includes available/reserved balance, append-only ledger records, payment funding lots, reservation/funding allocations, per-usage settlements and funding attribution, idempotency keys, refund workflow state and pricing revisions. SQL includes check constraints for nonnegative/within-funded balances and valid pricing amounts.
 
-## QA record
+## Latest QA record
 
-Passed during the final Phase 0/1 verification:
+- `npx vitest run` — 76 files passed, 1 database-only file skipped; 915 passed, 16 skipped.
+- Focused Wallet alert policy and email-template tests — 4 passed.
+- `PAYG_DATABASE_TESTS=1 npx vitest run lib/services/wallet-usage-billing.integration.test.ts` — 16 passed against `ChatsFly`.
+- `npx prisma validate --schema=prisma/schema` — passed.
+- `npx prisma migrate deploy --schema=prisma/schema` — applied `20261222120002_retire_legacy_billing_defaults` after explicit user approval.
+- `npx prisma migrate status --schema=prisma/schema` — all 21 migrations applied; `ChatsFly` is up to date.
+- Read-only `PlatformSetting` check — no stored PAYG override; `payg_wallet_billing` remains off by its default.
+- `npx tsc --noEmit` — passed.
+- `npx prisma validate --schema=prisma/schema` — passed after Phase 7 changes.
+- Focused ESLint on the changed automation, referral, Wallet-observability, auth, layout and sidebar files — passed. Including `app/(admin)/admin/observability/page.tsx` reports its pre-existing `react-hooks/set-state-in-effect` diagnostic on the initial report-fetch effect.
+- Focused ESLint on Wallet policy/alert logic, notification services, API routes, and usage dashboard — passed. The existing `mail.ts` `any` diagnostic and notification settings page warnings were excluded.
+- `npm run lint` — still fails on repository-wide issues (152 errors, 130 warnings).
+- n8n node-schema validation — chat model, embeddings, PDF OCR, image/audio requests and billing callback configs passed; local workflow JSON and connection references parse.
+- OpenRouter request tests confirm `usage.include` is sent for chat completions but omitted from embeddings requests.
+- The Wallet Gateway's authenticated `GET /models` response supports n8n's OpenAI-compatible credential check without exposing a global provider model catalogue.
+- `npx vitest run "app/api/internal/ai-gateway/v1/[...path]/route.test.ts"` — 3 passed; `npx eslint "app/api/internal/ai-gateway/v1/[...path]/route.ts" "app/api/internal/ai-gateway/v1/[...path]/route.test.ts"` and `npx tsc --noEmit` passed.
+- Workflow contract tests cover Core-AI-Brain, Source-File-Upload, all four Core callers, and the non-billable Typing-Keepalive flow.
+- `npx vitest run lib/n8n/wallet-gateway-workflow.test.ts lib/n8n/file-ingestion-workflow.test.ts` — 2 files, 7 tests passed.
+- Phase 8 local smoke — `npm run dev` became ready; `/api/pricing/payg` returned HTTP 200 with `{"currency":"BDT","minimumTopUpBdt":"50"}` and `/pricing` rendered in the browser.
+- Public pricing browser QA — Light and Dark themes rendered; 375px and 1440px viewports had no horizontal overflow. This does not cover the signed-in merchant dashboard.
+- Read-only `ChatsFly` check found one EPS Sandbox Wallet top-up in the last 24 hours: BDT 500, payment status `paid`/`complete`; the `eps_topup` funding lot and referenced `topup` ledger amount match. The user also confirmed the Wallet balance appeared.
+- Authenticated `/dashboard/usage` check showed the test merchant's BDT 500 Wallet balance, BDT 0 reserved, and BDT 0 AI spend. This confirms dashboard access and the credited balance only; low-balance, refund, and AI settlement flows remain unverified.
+- Read-only n8n inspection found the active `Core-AI-Brain` and `Source-File-Upload` versions do not use the Wallet Gateway; the local exports do. The connected instance reports `Instagram-Integration` and `WhatsApp-Integration` inactive, unlike the user's earlier description. Confirm the intended n8n instance/workflow set before staging execution. No workflow was changed or published.
+- Real n8n staging execution, low-balance/refund flows, and settled Wallet AI usage/ledger reconciliation remain unverified. The approved database migration was applied; the PAYG feature flag remains off and no app deployment was changed.
+- `git diff --check` — passed after cleanup.
 
-- `npx prisma validate --schema=prisma/schema`
-- `npx prisma generate --schema=prisma/schema`
-- `npx vitest run` — 70 files, 918 tests passed.
-- `npx tsc --noEmit`
-- `npx eslint lib/domain/wallet-billing.ts lib/domain/wallet-billing.test.ts`
-- `git diff --check`
+## Remaining work
 
-`npm run lint` fails on 188 errors and 131 warnings repo-wide; the final focused lint for the new domain files passes. Inspect the repo-wide lint baseline before treating it as related to PAYG.
+1. Keep the feature flag off; the approved Phase 7 migration is already applied. Do not reset or rewrite financial history.
+2. Complete authenticated merchant Wallet, low-balance, refund, and AI usage/settlement checks.
+3. Have the user import/publish the local Wallet Gateway exports to the intended n8n staging instance, then verify executions. First confirm the active Instagram/WhatsApp workflow discrepancy; this session does not publish workflows.
+4. Record the missing pre-migration backup/rehearsal as a rollout exception; no migration is pending. Rehearse any future schema change on an isolated backup before approval/application.
+5. Follow the runbook below and obtain explicit approval before enabling the flag or deploying.
 
-The dev server started, but the root route did not return within 15 seconds; middleware returned a 307 on an admin API probe. The server was stopped. Do not treat this as application readiness verification.
+## Phase 8 — Staged rollout runbook
 
-## Start here: Phase 2
+### Go/no-go
 
-1. Confirm this branch and read all three documents above.
-2. Trace how OpenRouter returns actual `usage.cost` and generation identifiers for each call; inventory direct Gemini/media calls and n8n callback payloads. Treat runtime n8n workflow version as unverified until checked.
-3. Implement a shared, server-only `reserve → provider call → settle/release` service. Keep wallet mutation and immutable ledger writes atomic, enforce idempotency in the database, and fail closed before provider execution when funds cannot be reserved.
-4. Ensure Next.js and n8n report individual provider calls with stable generation/call idempotency keys, cost provenance, usage details and the authenticated merchant account.
-5. Add targeted tests for concurrent reservations, duplicate callback replay, failed provider calls, missing/estimated usage, exact-cost settlement, insufficient balance, partial reservation settlement and release.
-6. Do not apply database migrations or enable live Wallet billing until the correct development DB and safe schema migration adoption process are approved and verified.
-7. Update the implementation plan and this handoff with outcomes, QA commands/results, unresolved risks and the next phase before handing work off again.
+- Keep `payg_wallet_billing` off until the EPS payment, `WalletFundingLot`, and `WalletLedgerEntry` agree; the authenticated merchant Wallet, low-balance, and refund flows pass; and the changed n8n exports have been imported and exercised in the intended staging instance.
+- Before any future schema migration, rehearse against a backup/isolated database and record the result. The Phase 7 defaults migration has already been applied to `ChatsFly`; this runbook does not treat that application as a rehearsal.
+- Start only with an explicitly approved staging environment and a small, deterministic user/workspace allowlist. The Admin Feature Flags panel and `PUT /api/admin/system/flags` support `environments`, `userIds`, `workspaceIds`, and `rolloutPercentage`; use the user/workspace fields rather than a broad role for the approved merchant test. Do not enable production or broaden rollout without explicit approval.
+
+### Monitor and reconcile
+
+- In Admin Billing, inspect Wallet balances, funding/refunds, ledger activity, and the usage-review queue. In Admin Observability, compare provider cost with settled Wallet billed amounts; do not treat provider spend as merchant revenue.
+- Treat `review_required` settlements, unexpected reserved balances, EPS amount mismatches, duplicate payment references, and repeated gateway errors as stop-and-investigate signals. The economics endpoint exposes review-required settlements at `GET /api/admin/wallet/economics`; the Admin API is required.
+- For each EPS top-up, match the paid `PaymentTransaction` to its `WalletFundingLot` (`sourceType: eps_topup`) and `WalletLedgerEntry` (`eventType: topup`, reference to that payment). Verify the EPS-verified amount, funded amount, ledger amount, and post-credit Wallet balance agree. Never grant a second credit manually.
+- For AI usage, reconcile the provider usage/cost and cost source against the settlement, markup, billed amount, and corresponding ledger entry. Resolve ambiguous or over-reservation cases through the Admin review/release flow, preserving the audit note and actor.
+- For EPS escalation, preserve the merchant transaction reference, EPS transaction reference, amount, currency, timestamp, and sanitized status/error response. Never send credentials, card data, or unredacted customer details.
+
+### Rollback
+
+- If metering, settlement, or payment reconciliation is uncertain, stop expanding the rollout and disable new wallet-gateway workflow executions in n8n; then set the feature flag off through the Admin Feature Flags API. Verify the effective flag is off.
+- With the flag off, gateway-backed AI fails closed. Do not route calls back to retired Plan/Credit billing or allow an unmetered provider path as a fallback.
+- Preserve Wallet balances, payment records, funding lots, settlements, and ledger entries. Keep unresolved reservations/settlements for Admin review; reconcile or release only through the existing audited actions. Do not edit financial rows directly or delete history.
+- Resume only after the cause is understood, reconciliation is complete, staging is re-tested, and the user explicitly approves re-enablement.
+
+## Phase 2 work in this checkout
+
+- [Provider cost resolver](../../lib/domain/wallet-provider-cost.ts) and focused tests prefer valid provider-reported cost; when absent, they estimate from the model snapshot and identify that provenance.
+- [Wallet usage billing service](../../lib/services/wallet-usage-billing.ts) reserves across funding lots under a Wallet row lock, updates Wallet balances and ledger atomically, settles with FX/markup snapshots, attributes consumed funding, and supports idempotent release.
+- [Next.js AI gateway](../../lib/ai/gateway.ts) and the internal [OpenAI-compatible Wallet Gateway](../../app/api/internal/ai-gateway/v1/[...path]/route.ts) meter server-side provider attempts and generation-level n8n requests. Streaming is rejected because settlement requires a complete provider response.
+- `wallet_gateway` billing contracts are present in Automation Gate and legacy usage callbacks. PAYG-enabled legacy chatbot/widget credit checks are bypassed only where the metered gateway path is used; unmetered provider results fail closed.
+- The n8n exports [Core-AI-Brain.json](../n8n-JSON/Core-AI-Brain.json) and [Source-File-Upload.json](../n8n-JSON/Source-File-Upload.json) route chat, media, PDF OCR, and embeddings through the gateway. They are local files only; active runtime workflows have not been modified.
+- Missing/ambiguous provider outcomes and charges exceeding reservations are held for review; Phase 5 Admin manual review tooling is available.
+- `ChatsFly` migration history is baselined and up to date; the 16 opt-in database tests pass and clean up their temporary records.
+- Keep the feature flag off; do not import the local workflow exports into the active instance until Phase 8 rollout is prepared and explicitly approved.
 
 ## Safety constraints
 

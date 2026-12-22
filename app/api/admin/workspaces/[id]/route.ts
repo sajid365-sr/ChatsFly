@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireAdminApi } from "@/lib/core/admin-auth";
 import { getUsdToBdtRate } from "@/lib/ai/credit-resolver";
-import { computeUnitEconomics } from "@/lib/domain/unit-economics";
 
 export async function GET(
   req: Request,
@@ -115,20 +114,32 @@ export async function GET(
       requestCount: item._count.id ?? 0,
     }));
 
-    // 4. Fetch past credit transactions & granular AI usage logs
-    const creditTransactions = await db.creditTransaction.findMany({
-      where: {
-        userId: workspace.userId,
-      },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-    });
-
-    const usageLogsRaw = await db.aIUsageLog.findMany({
-      where: usageScope,
-      orderBy: { createdAt: "desc" },
-      take: 100,
-    });
+    const [creditTransactions, usageLogsRaw, walletSettlements, walletAccount] = await Promise.all([
+      db.creditTransaction.findMany({
+        where: { userId: workspace.userId },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+      }),
+      db.aIUsageLog.findMany({
+        where: usageScope,
+        orderBy: { createdAt: "desc" },
+        take: 100,
+      }),
+      db.walletUsageSettlement.findMany({
+        where: { workspaceId: workspace.workspaceId, status: "settled" },
+        select: {
+          inputTokens: true,
+          outputTokens: true,
+          providerCostUsd: true,
+          providerCostBdt: true,
+          billedAmountBdt: true,
+        },
+      }),
+      db.walletAccount.findUnique({
+        where: { userId: workspace.userId },
+        select: { availableBalanceBdt: true },
+      }),
+    ]);
 
     // লগ-তালিকার ৳ও read-time-এ — নাহলে উপরের মোটের সাথে প্রতিটি সারি মিলত না।
     const usageLogs = usageLogsRaw.map((log) => ({
@@ -136,27 +147,23 @@ export async function GET(
       costBdt: Math.round(log.costUsd * usdToBdtRate * 100) / 100,
     }));
 
-    // 5. Total Financial Summary for this Workspace
+    // Historical AI usage logs remain useful for diagnostics; current financials
+    // come only from actual Wallet settlements.
     const totalPromptTokens = modelBreakdown.reduce((sum, m) => sum + m.promptTokens, 0);
     const totalCompletionTokens = modelBreakdown.reduce((sum, m) => sum + m.completionTokens, 0);
-    const totalTokens = modelBreakdown.reduce((sum, m) => sum + m.totalTokens, 0);
-    const totalCostUsdRaw = modelBreakdown.reduce((sum, m) => sum + m.costUsd, 0);
-
-    // ⚠️ Revenue, cost, profit and margin come from one shared helper. This
-    //    route used to keep its own hardcoded revenue table, duplicated from the
-    //    list route — and both were wrong.
-    //
-    // ⚠️ `netProfitBdt` / `netMarginPercent` below are `null` when the plan's
-    //    price is not knowable (a negotiated Enterprise deal, or a plan key that
-    //    is not in the catalogue). `null` means "not measurable"; the UI shows a
-    //    dash. Reading those as 0 revenue produced a fixed −100% margin on every
-    //    such workspace, which is a claim we have no basis for.
-    const economics = computeUnitEconomics({
-      plan: workspace.user.plan,
-      region: workspace.user.region,
-      usdToBdtRate,
-      costUsd: totalCostUsdRaw,
-    });
+    const walletBilledBdt = walletSettlements.reduce(
+      (sum, settlement) => sum + settlement.billedAmountBdt.toNumber(),
+      0,
+    );
+    const providerCostBdt = walletSettlements.reduce(
+      (sum, settlement) => sum + settlement.providerCostBdt.toNumber(),
+      0,
+    );
+    const providerCostUsd = walletSettlements.reduce(
+      (sum, settlement) => sum + settlement.providerCostUsd.toNumber(),
+      0,
+    );
+    const markupBdt = walletBilledBdt - providerCostBdt;
 
     return NextResponse.json({
       workspace: {
@@ -164,7 +171,7 @@ export async function GET(
         workspaceId: workspace.workspaceId,
         name: workspace.name,
         logoUrl: workspace.logoUrl,
-        status: (workspace as any).status || "active",
+        status: workspace.status || "active",
         createdAt: workspace.createdAt,
         updatedAt: workspace.updatedAt,
       },
@@ -174,12 +181,9 @@ export async function GET(
         name: workspace.user.name,
         email: workspace.user.email,
         picture: workspace.user.picture,
-        plan: workspace.user.plan,
         region: workspace.user.region,
         role: workspace.user.role,
-        creditsBalance: workspace.user.creditsBalance,
-        includedCredits: workspace.user.includedCredits,
-        creditsUsedThisCycle: workspace.user.creditsUsedThisCycle,
+        walletBalanceBdt: walletAccount?.availableBalanceBdt.toNumber() ?? 0,
         createdAt: workspace.user.createdAt,
       },
       chatbots: workspace.chatbots.map((cb) => ({
@@ -194,16 +198,19 @@ export async function GET(
         sessionCount: cb._count.sessions,
       })),
       financials: {
-        monthlyRevenueBdt: economics.revenueBdt,
-        revenueBasis: economics.revenueBasis,
-        totalCostUsd: economics.costUsd,
-        totalCostBdt: economics.costBdt,
-        netProfitBdt: economics.netProfitBdt,
-        netMarginPercent: economics.netMarginPercent,
+        walletBilledBdt,
+        providerCostUsd,
+        providerCostBdt,
+        markupBdt,
+        marginPercent: walletBilledBdt > 0
+          ? Math.round((markupBdt / walletBilledBdt) * 100)
+          : null,
         totalPromptTokens,
         totalCompletionTokens,
-        totalTokens,
-        isHighCostAlert: economics.isHighCostAlert,
+        totalTokens: walletSettlements.reduce(
+          (sum, settlement) => sum + settlement.inputTokens + settlement.outputTokens,
+          0,
+        ),
       },
       modelBreakdown,
       channelBreakdown,

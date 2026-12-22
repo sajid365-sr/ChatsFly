@@ -1,8 +1,6 @@
 /**
- * Plan configuration for ChatsFly — separate BD and Global pricing.
- *
- * BD market:  Lower prices (lower CAC), BDT currency, Uddoktapay
- * Global:     Higher prices (higher CAC), USD currency — browse-only, no gateway
+ * Legacy plan catalog retained for historical payment records and reporting.
+ * Current product access and AI billing are independent of plan names.
  */
 
 import type { Region } from "@/lib/core/region";
@@ -34,22 +32,10 @@ export function planRank(plan: string): number {
 }
 
 /**
- * Pro মোড এই plan-টা পায় কি না।
- *
- * ─────────────────────────────────────────────────────────────────────────────
- * এটাই মডেল-অনুমতির **একমাত্র** নিয়ম: Starter শুধু Simple (Guided), আর
- * Starter-এর উপরের সব plan Simple + Pro দুটোই — যত মডেল admin Merchant Active
- * রেখেছেন, সবগুলো।
- *
- * ⚠️ কেন plan-প্রতি মডেলের আলাদা তালিকা নয় (যেটা আগে ছিল): merchant মডেল
- *    বাছেন **tier** দিয়ে (Fast/Smart/Genius), model id দিয়ে নয়। তাই একটা
- *    মডেল কোনো একটা plan-এ বন্ধ করলে তার প্রভাব পড়ত প্রিসেটের মধ্য দিয়ে,
- *    অর্থাৎ পরোক্ষে — আর admin পর্দায় যা দেখতেন তার সাথে merchant যা পেতেন,
- *    তার মিল খুঁজতে দুটো আলাদা হিসাব মেলাতে হত। এখন সীমানাটা এক জায়গায়,
- *    একটা প্রশ্নে: "এই plan-টা কি paid?"
+ * Plan names no longer gate model modes; every account can use Pro mode.
  */
-export function canUseProMode(plan: string): boolean {
-  return planRank(plan) > 0;
+export function canUseProMode(_plan: string): boolean {
+  return true;
 }
 
 /**
@@ -402,19 +388,12 @@ export function isPaidPlan(plan: string): boolean {
  * মানে এমন একটি নিয়ম বানানো যা কেউ লেখেনি।
  */
 export function planAllowsPlatform(
-  plan: string,
-  region: Region,
+  _plan: string,
+  _region: Region,
   platform: string
 ): boolean {
   const slug = String(platform ?? "").trim().toLowerCase();
-  if (!slug) return false;
-
-  const config = getPlanIfDefined(region, plan);
-  if (!config) return true;
-
-  const allowed = config.allowedPlatforms;
-  if (allowed.length === 0 || allowed.includes("*")) return true;
-  return allowed.includes(slug);
+  return Boolean(slug);
 }
 
 /**
@@ -422,10 +401,8 @@ export function planAllowsPlatform(
  *
  * অজানা plan → `true`, `planAllowsPlatform`-এর মতো একই কারণে।
  */
-export function planAllowsEcommerce(plan: string, region: Region): boolean {
-  const config = getPlanIfDefined(region, plan);
-  if (!config) return true;
-  return config.ecommerceEnabled;
+export function planAllowsEcommerce(_plan: string, _region: Region): boolean {
+  return true;
 }
 
 /** Get the total integration limit across all allowed chatbots for a plan. */

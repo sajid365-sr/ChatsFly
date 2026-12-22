@@ -11,40 +11,25 @@ export async function GET() {
     }
 
     const transactions = await db.paymentTransaction.findMany({
-      where: { userId: user.userId },
+      where: { userId: user.userId, kind: "wallet_topup" },
       orderBy: { createdAt: "desc" },
     });
 
-    return NextResponse.json(transactions);
+    return NextResponse.json(
+      transactions.map((transaction) => ({
+        ...transaction,
+        amount: transaction.amountBdt?.toFixed(2) ?? String(transaction.amount),
+        amountBdt: transaction.amountBdt?.toFixed(8) ?? null,
+      }))
+    );
   } catch (error) {
     console.error("[PAYMENTS_HISTORY_GET]", error);
     return NextResponse.json({ error: "Internal Error" }, { status: 500 });
   }
 }
-export async function DELETE(req: Request) {
-  try {
-    const user = await getAndSyncUser();
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-    const { searchParams } = new URL(req.url);
-    const id = searchParams.get("id");
-
-    if (!id) return NextResponse.json({ error: "ID is required" }, { status: 400 });
-
-    // Verify ownership before delete
-    const tx = await db.paymentTransaction.findUnique({
-      where: { id, userId: user.userId }
-    });
-
-    if (!tx) return NextResponse.json({ error: "Transaction not found or unauthorized" }, { status: 404 });
-
-    await db.paymentTransaction.delete({
-      where: { id }
-    });
-
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("[PAYMENTS_HISTORY_DELETE]", error);
-    return NextResponse.json({ error: "Internal Error" }, { status: 500 });
-  }
+export async function DELETE() {
+  return NextResponse.json(
+    { error: "Wallet financial history cannot be deleted." },
+    { status: 405 }
+  );
 }

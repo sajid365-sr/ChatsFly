@@ -1,0 +1,35 @@
+{
+  "eyebrow": "PAYG Wallet",
+  "title": "AI usage",
+  "description": "Track Wallet spend, recent AI usage, and how long your available balance may last.",
+  "topUp": "Top up Wallet",
+  "loading": "Loading Wallet usage…",
+  "loadError": "Could not load Wallet usage.",
+  "walletSuspended": "Wallet usage is suspended. Contact an administrator if you believe this is a mistake.",
+  "lowBalance": "Your current spend rate suggests five days or less of available balance. Top up to avoid interrupted AI requests.",
+  "windowLabel": "Last {{days}} days",
+  "metrics": {
+    "available": "Available balance",
+    "reserved": "Reserved balance",
+    "usageSpend": "AI usage spend",
+    "dailyAverage": "Average daily spend"
+  },
+  "spendTrendTitle": "Daily AI spend",
+  "spendTrendDescription": "Completed usage charges across the last {{days}} days.",
+  "noUsage": "No settled AI usage in this period.",
+  "runwayTitle": "Estimated Wallet runway",
+  "runwayDescription": "Projection based on your average daily spend over the last 30 days.",
+  "runwayUnknown": "Not enough data",
+  "runwayDays": "{{days}} days",
+  "runwayNote": "This estimate changes with usage and does not guarantee future provider availability.",
+  "manageWallet": "Manage Wallet",
+  "recentUsageTitle": "Recent AI usage",
+  "recentUsageDescription": "Latest settled AI requests from the last 30 days.",
+  "tokenUsage": "{{input}} input · {{output}} output tokens",
+  "settled": "Settled",
+  "costSources": {
+    "provider_reported": "Provider reported",
+    "estimated": "Estimated",
+    "reconciled": "Admin reconciled"
+  }
+}

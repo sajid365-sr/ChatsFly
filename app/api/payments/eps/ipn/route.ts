@@ -1,40 +1,44 @@
 import { NextResponse } from "next/server";
-import { db } from "@/lib/core/db";
-import { finalizePayment } from "@/lib/services/payments";
+
+import { getAppEnv } from "@/lib/core/env";
+import { isEpsConfigured, type EpsEnvironment } from "@/lib/services/eps";
+import { verifyAndCreditEpsWalletTopUp } from "@/lib/services/eps-wallet-topups";
+import { notifyWalletTopUpPaid } from "@/lib/services/wallet-notifications";
 import {
-  buildEpsMetadata,
-  isEpsAmountMatch,
-  isEpsConfigured,
-  verifyEpsTransaction,
-} from "@/lib/services/eps";
+  WalletTopUpConflictError,
+  WalletTopUpNotFoundError,
+} from "@/lib/services/wallet-topups";
+
+function getEpsEnvironment(): EpsEnvironment {
+  return getAppEnv() === "production" ? "production" : "sandbox";
+}
 
 export async function POST(req: Request) {
-  if (!isEpsConfigured("production")) {
+  const environment = getEpsEnvironment();
+  if (!isEpsConfigured(environment)) {
     return NextResponse.json(
-      { error: "EPS production credentials are not configured." },
+      { error: `EPS ${environment} credentials are not configured.` },
       { status: 503 }
     );
   }
 
-  let body: Record<string, unknown>;
+  let body: unknown;
   try {
-    const parsed: unknown = await req.json();
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      return NextResponse.json({ error: "Invalid IPN body." }, { status: 400 });
-    }
-    body = parsed as Record<string, unknown>;
+    body = await req.json();
   } catch {
     return NextResponse.json({ error: "Invalid IPN body." }, { status: 400 });
   }
 
-  const transactionId =
-    body.merchantTransactionId ??
-    body.MerchantTransactionId ??
-    body.tran_id;
-  if (
-    typeof transactionId !== "string" ||
-    !/^\d{10,25}$/.test(transactionId)
-  ) {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return NextResponse.json({ error: "Invalid IPN body." }, { status: 400 });
+  }
+
+  const values = body as Record<string, unknown>;
+  const sessionId =
+    values.merchantTransactionId ??
+    values.MerchantTransactionId ??
+    values.tran_id;
+  if (typeof sessionId !== "string" || !/^\d{10,25}$/.test(sessionId)) {
     return NextResponse.json(
       { error: "Invalid merchant transaction ID." },
       { status: 400 }
@@ -42,80 +46,38 @@ export async function POST(req: Request) {
   }
 
   try {
-    const tx = await db.paymentTransaction.findUnique({
-      where: { sessionId: transactionId },
+    const result = await verifyAndCreditEpsWalletTopUp({
+      sessionId,
+      environment,
     });
-    if (!tx || tx.gateway !== "eps") {
-      return NextResponse.json({ error: "Transaction not found." }, { status: 404 });
-    }
-
-    if (tx.paymentStatus === "paid") {
-      return NextResponse.json({ status: "OK", message: "Already verified." });
-    }
-
-    const verification = await verifyEpsTransaction(
-      transactionId,
-      "production"
-    );
-    const metadata = {
-      ...(typeof tx.metadata === "object" &&
-      tx.metadata !== null &&
-      !Array.isArray(tx.metadata)
-        ? tx.metadata
-        : {}),
-      ...buildEpsMetadata(verification.raw),
-    };
-
-    if (verification.status === "complete") {
-      if (!isEpsAmountMatch(verification.raw.TotalAmount, tx.amount)) {
-        await db.paymentTransaction.update({
-          where: { id: tx.id },
-          data: {
-            status: "failed",
-            paymentStatus: "failed",
-            failureReason: "EPS verified an amount that does not match the order.",
-            failureCode: "EPS_AMOUNT_MISMATCH",
-            metadata,
-          },
-        });
-        return NextResponse.json(
-          { error: "Verified transaction amount does not match." },
-          { status: 409 }
-        );
-      }
-
-      await finalizePayment({
-        sessionId: transactionId,
-        status: "complete",
-        paymentStatus: "paid",
-        amount: tx.amount,
-        currency: tx.currency,
-        gateway: "eps",
-        metadata: buildEpsMetadata(verification.raw),
-      });
-      return NextResponse.json({ status: "OK", message: "Payment verified." });
-    }
-
     if (
-      verification.status === "failed" ||
-      verification.status === "cancelled"
+      result.paymentStatus === "paid" &&
+      !result.duplicate &&
+      result.userId &&
+      result.amountBdt
     ) {
-      await db.paymentTransaction.update({
-        where: { id: tx.id },
-        data: {
-          status: verification.status,
-          paymentStatus: verification.status,
-          metadata,
-        },
+      await notifyWalletTopUpPaid({
+        userId: result.userId,
+        amountBdt: result.amountBdt,
+        reference: sessionId,
       });
     }
-
     return NextResponse.json({
       status: "OK",
-      message: "Transaction status checked.",
+      payment_status: result.paymentStatus,
+      duplicate: result.duplicate ?? false,
     });
   } catch (error) {
-    console.error("[EPS_IPN_VERIFY_ERROR]", error);
-    return NextResponse.json({ error: "EPS transaction verification failed." }, { status: 502 });
+    if (error instanceof WalletTopUpNotFoundError) {
+      return NextResponse.json({ error: "Transaction not found." }, { status: 404 });
+    }
+    if (error instanceof WalletTopUpConflictError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
+    console.error("[EPS_WALLET_TOPUP_IPN_ERROR]", error);
+    return NextResponse.json(
+      { error: "EPS transaction verification failed." },
+      { status: 502 }
+    );
   }
 }

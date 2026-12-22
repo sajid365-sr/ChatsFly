@@ -39,7 +39,7 @@
   },
   "byTask": {
     "title": "Task অনুযায়ী খরচ",
-    "description": "শুধু Chat-এর খরচ merchant-এর কাছ থেকে নেওয়া হয়। বাকি সব row platform নিজে বহন করে।",
+    "description": "Usage log-এ থাকা provider cost AI task অনুযায়ী দেখানো হয়েছে। Wallet billing আলাদা এবং শুধু settled record অন্তর্ভুক্ত করে।",
     "colTask": "Task",
     "colCost": "খরচ (BDT)",
     "colFallback": "Fallback",
@@ -57,24 +57,16 @@
   },
   "topWorkspaces": {
     "title": "খরচ অনুযায়ী শীর্ষ Workspace",
-    "description": "এই সময়ে সবচেয়ে বেশি খরচ করা {{total}} টি Workspace, প্রতিটির নিজের plan-এর বিপরীতে।",
+    "description": "AI provider cost অনুযায়ী শীর্ষ {{total}} টি; Wallet charge শুধু settled usage-এর জন্য দেখানো হয়েছে।",
     "colWorkspace": "Workspace",
     "colCalls": "Calls",
-    "colCost": "খরচ",
-    "colRevenue": "Plan আয়",
-    "colMargin": "লাভ / Margin",
-    "highCost": "উচ্চ খরচ",
+    "colCost": "Provider খরচ",
+    "colBilled": "Wallet থেকে কাটা",
+    "colMarkup": "Markup",
     "unattributed": "এই call-গুলোতে কোনো Workspace id নেই",
-    "noPlan": "Owner-এর কোনো plan পাওয়া যায়নি",
     "open": "খুলুন",
     "empty": "এই সময়ে কোনো Workspace-এর খরচ logged হয়নি।",
-    "marginSuffix": "Margin",
-    "marginCustom": "Custom মূল্য",
-    "marginCustomHint": "দর-কষাকষিতে বিক্রি — কোনো নির্দিষ্ট মূল্য নেই",
-    "marginUnknownPlan": "অজানা plan",
-    "marginUnknownPlanHint": "Plan key catalogue-এ নেই",
-    "marginFreePlan": "ফ্রি plan",
-    "marginFreePlanHint": "কোনো subscription আয় নেই"
+    "settledCalls": "{{total}} টি settled Wallet call"
   },
   "reliability": {
     "title": "Latency ও Fallback",

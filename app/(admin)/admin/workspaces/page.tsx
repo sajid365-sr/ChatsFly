@@ -53,16 +53,12 @@ export default function AdminWorkspacesPage() {
   }, [fetchWorkspaces]);
 
   const defaultKpiSummary: KpiSummaryData = data?.kpiSummary || {
-    totalWorkspaces: 0,
-    totalMrrBdt: 0,
-    totalApiCostUsd: 0,
-    totalApiCostBdt: 0,
-    totalNetProfitBdt: 0,
-    // `null`, not `0`: before any data has loaded there is no margin to show,
-    // and `0%` would read as a measured break-even.
-    overallMarginPercent: null,
-    highCostAlertCount: 0,
-    revenueUnknownCount: 0,
+    workspacesOnPage: 0,
+    billedAmountBdt: 0,
+    providerCostBdt: 0,
+    providerCostUsd: 0,
+    markupBdt: 0,
+    marginPercent: null,
   };
 
   return (
@@ -83,7 +79,7 @@ export default function AdminWorkspacesPage() {
             </h1>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            {t("workspaces.description", "Manage merchant workspaces, monitor OpenRouter API costs, unit economics & net margins.")}
+            {t("workspaces.description", "Manage merchant workspaces and review settled Wallet usage economics.")}
           </p>
         </div>
 

@@ -159,19 +159,25 @@
       "onError": "continueErrorOutput"
     },
     {
-      "parameters": {},
+      "parameters": {
+        "model": "={{ 'chatsfly/' + $('Generate IDs').first().json.chatbotId + '/google/gemini-embedding-001' }}",
+        "options": {
+          "batchSize": 64,
+          "timeout": 90000
+        }
+      },
       "id": "1d501ba0-ca30-4620-8c04-0378d25885cf",
-      "name": "Embeddings Google Gemini1",
-      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
-      "typeVersion": 1,
+      "name": "Embeddings Wallet Gateway",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
       "position": [
         1792,
         864
       ],
       "credentials": {
-        "googlePalmApi": {
-          "id": "C0NWCXbAasUPxkVq",
-          "name": "Google Gemini(PaLM) Api account"
+        "openAiApi": {
+          "id": "PAYGWALLET000001",
+          "name": "ChatsFly Wallet Gateway"
         }
       }
     },
@@ -727,7 +733,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "url": "https://chatsfly.com/api/internal/ai-gateway/v1/chat/completions",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -741,7 +747,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [\n      { \"text\": \"Transcribe this business PDF faithfully. Preserve headings, table column labels, row-to-value relationships, product names, SKUs, prices, dates, and Bengali text. Do not infer missing facts or summarize. Return only the extracted document content.\" },\n      { \"inline_data\": { \"mime_type\": \"application/pdf\", \"data\": \"{{ $json.pdfBase64 }}\" } }\n    ]\n  }],\n  \"generationConfig\": { \"temperature\": 0, \"maxOutputTokens\": 8192 }\n}",
+        "jsonBody": "={{ ({ model: 'google/gemini-2.5-flash', messages: [{ role: 'user', content: [{ type: 'text', text: 'Transcribe this business PDF faithfully. Preserve headings, table column labels, row-to-value relationships, product names, SKUs, prices, dates, and Bengali text. Do not infer missing facts or summarize. Return only the extracted document content.' }, { type: 'file', file: { filename: $('Generate IDs').first().json.name || 'source.pdf', file_data: 'data:application/pdf;base64,' + $json.pdfBase64 } }] }], max_tokens: 8192, temperature: 0, plugins: [{ id: 'file-parser', pdf: { engine: 'cloudflare-ai' } }], metadata: { chatbotId: $('Generate IDs').first().json.chatbotId, runId: String($execution.id) + ':pdf-ocr', channel: 'source_ingest' } }) }}",
         "options": {
           "timeout": 120000
         }
@@ -756,15 +762,15 @@
       ],
       "credentials": {
         "httpHeaderAuth": {
-          "id": "EeIIfDudFwWMm6cV",
-          "name": "ChatsFly Automation Gate"
+          "id": "SMRPtFZLE6imhqQV",
+          "name": "Callback Secret"
         }
       },
       "onError": "continueErrorOutput"
     },
     {
       "parameters": {
-        "jsCode": "const parts = $input.all().flatMap((item) => item.json.candidates?.[0]?.content?.parts || []);\nconst candidate = $input.first().json.candidates?.[0];\nif (candidate?.finishReason === 'MAX_TOKENS') throw new Error('OCR output reached the model limit. Split this PDF into smaller files and retry.');\nconst text = parts.map((part) => typeof part.text === 'string' ? part.text : '').filter(Boolean).join('\\n\\n').trim();\nif (!text) throw new Error('OCR could not read any text from this scanned PDF.');\nreturn [{ json: { text } }];"
+        "jsCode": "const response = $input.first().json;\nconst choice = response.choices?.[0];\nif (!choice) throw new Error('The PDF OCR response did not contain a completion choice.');\nif (choice.finish_reason === 'length') throw new Error('OCR output reached the model limit. Split this PDF into smaller files and retry.');\nconst content = choice.message?.content;\nconst text = (typeof content === 'string' ? content : Array.isArray(content) ? content.map((part) => typeof part?.text === 'string' ? part.text : '').filter(Boolean).join('\\n\\n') : '').trim();\nif (!text) throw new Error('OCR could not read any text from this scanned PDF.');\nreturn [{ json: { text } }];"
       },
       "id": "1a66a377-ff35-4c60-b1aa-3cb19eb382c9",
       "name": "Extract PDF OCR Text",
@@ -931,17 +937,6 @@
           {
             "node": "Respond to Ingestion Error",
             "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Embeddings Google Gemini1": {
-      "ai_embedding": [
-        [
-          {
-            "node": "Postgres PGVector Store1",
-            "type": "ai_embedding",
             "index": 0
           }
         ]
@@ -1194,6 +1189,17 @@
           {
             "node": "Excel Extractor",
             "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Wallet Gateway": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Postgres PGVector Store1",
+            "type": "ai_embedding",
             "index": 0
           }
         ]

@@ -47,11 +47,8 @@ export async function PATCH(req: Request, context: RouteContext) {
         userId: true,
         email: true,
         name: true,
-        plan: true,
         role: true,
         region: true,
-        creditsBalance: true,
-        includedCredits: true,
       },
     });
 
@@ -77,14 +74,8 @@ export async function GET(_req: Request, context: RouteContext) {
         email: true,
         name: true,
         picture: true,
-        plan: true,
         role: true,
         region: true,
-        creditsBalance: true,
-        includedCredits: true,
-        creditsUsedThisCycle: true,
-        planExpiresAt: true,
-        referralCode: true,
         createdAt: true,
         updatedAt: true,
         _count: {

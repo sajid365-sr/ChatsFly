@@ -180,7 +180,11 @@
       },
       "billing": {
         "title": "Billing & Subscription",
-        "desc": "ইনভয়েস, পেমেন্ট এবং প্ল্যান পরিবর্তনের নোটিফিকেশন পরিচালনা করুন।"
+        "desc": "Wallet funding, refund, invoice এবং payment notification পরিচালনা করুন।"
+      },
+      "wallet": {
+        "title": "PAYG Wallet Alerts",
+        "desc": "আপনার available Wallet balance কমে এলে notification পান।"
       },
       "security": {
         "title": "Security & Account",
@@ -200,13 +204,21 @@
         "label": "In-App Alerts",
         "desc": "ব্যবহারের সতর্কবার্তা ড্যাশবোর্ডে রিয়েল-টাইমে নোটিফিকেশন পান।"
       },
+      "wallet_low_balance_email": {
+        "label": "Low-balance email",
+        "desc": "Wallet runway পাঁচ দিন বা তার কম হলে email পান।"
+      },
+      "wallet_low_balance_app": {
+        "label": "In-app low-balance alert",
+        "desc": "Balance স্বাভাবিক না হওয়া পর্যন্ত একটি dashboard alert দেখুন।"
+      },
       "billing_email": {
-        "label": "Email Invoices",
-        "desc": "মাসিক ইনভয়েস সরাসরি আপনার ইনবক্সে পাঠান।"
+        "label": "Billing email",
+        "desc": "Wallet top-up confirmation, refund update এবং billing email পান।"
       },
       "billing_app": {
-        "label": "Payment Alerts",
-        "desc": "সফল বা ব্যর্থ পেমেন্টের জন্য ড্যাশবোর্ড নোটিফিকেশন পান।"
+        "label": "Billing alert",
+        "desc": "Wallet funding, refund এবং payment-এর dashboard notification পান।"
       },
       "security_email": {
         "label": "Login Alerts",

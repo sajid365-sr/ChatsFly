@@ -60,7 +60,6 @@ export function FBPostSyncSection({ agentId, onProductsSaved }: FBPostSyncSectio
 
   const [stage, setStage] = useState<Stage>("picker");
   const [profiles, setProfiles] = useState<ConnectedProfile[]>([]);
-  const [credits, setCredits] = useState<number | null>(null);
   const [drafts, setDrafts] = useState<ExtractedProduct[]>([]);
   const [runDone, setRunDone] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -92,22 +91,9 @@ export function FBPostSyncSection({ agentId, onProductsSaved }: FBPostSyncSectio
     }
   }, [agentId]);
 
-  // Load credit balance
-  const loadCredits = useCallback(async () => {
-    try {
-      const res = await fetch("/api/user/credits");
-      if (!res.ok) return;
-      const data = await res.json();
-      if (typeof data?.creditsBalance === "number") setCredits(data.creditsBalance);
-    } catch {
-      // Non-fatal
-    }
-  }, []);
-
   useEffect(() => {
     loadProfiles();
-    loadCredits();
-  }, [loadProfiles, loadCredits]);
+  }, [loadProfiles]);
 
   // Start the sync
   const handleSync = async (config: FBSyncConfig) => {
@@ -124,11 +110,6 @@ export function FBPostSyncSection({ agentId, onProductsSaved }: FBPostSyncSectio
 
       const data = await res.json();
 
-      if (res.status === 402) {
-        toast.error(t("sync.insufficientCredits"));
-        setStage("picker");
-        return;
-      }
       if (res.status === 404 && data?.error?.includes("Facebook")) {
         toast.error(t("sync.noFbIntegration"));
         setStage("picker");
@@ -147,11 +128,6 @@ export function FBPostSyncSection({ agentId, onProductsSaved }: FBPostSyncSectio
         toast.info(t("sync.noProducts"));
         setStage("picker");
         return;
-      }
-
-      // Update credits balance
-      if (typeof data?.meta?.creditsSpent === "number" && credits !== null) {
-        setCredits(credits - data.meta.creditsSpent);
       }
 
       setDrafts(data.products as ExtractedProduct[]);
@@ -215,7 +191,6 @@ export function FBPostSyncSection({ agentId, onProductsSaved }: FBPostSyncSectio
           >
             <SyncConfigPicker
               profiles={profiles}
-              credits={credits}
               busy={busy}
               onSync={handleSync}
             />

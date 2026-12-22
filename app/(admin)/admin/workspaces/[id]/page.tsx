@@ -14,8 +14,14 @@ import { cn } from "@/lib/utils";
 
 import { WorkspaceOverviewTab, type WorkspaceDetailData } from "@/components/admin/workspaces/WorkspaceOverviewTab";
 import { BillingAndPlanTab } from "@/components/admin/workspaces/BillingAndPlanTab";
-import { CreditLedgerTab } from "@/components/admin/workspaces/CreditLedgerTab";
-import { CostAnalyticsTab } from "@/components/admin/workspaces/CostAnalyticsTab";
+import { CreditLedgerTab, type CreditTransactionItem } from "@/components/admin/workspaces/CreditLedgerTab";
+import {
+  CostAnalyticsTab,
+  type AIUsageLogItem,
+  type ChannelBreakdownItem,
+  type FinancialsSummaryData,
+  type ModelBreakdownItem,
+} from "@/components/admin/workspaces/CostAnalyticsTab";
 
 export default function WorkspaceDetailPage({
   params,
@@ -25,13 +31,13 @@ export default function WorkspaceDetailPage({
   const { id } = use(params);
   const { t } = useTranslation("admin");
 
-  const [data, setData] = useState<WorkspaceDetailData & {
-    financials: any;
-    modelBreakdown: any[];
-    channelBreakdown: any[];
-    creditTransactions: any[];
-    usageLogs: any[];
-  } | null>(null);
+  const [data, setData] = useState<(WorkspaceDetailData & {
+    financials: FinancialsSummaryData;
+    modelBreakdown: ModelBreakdownItem[];
+    channelBreakdown: ChannelBreakdownItem[];
+    creditTransactions: CreditTransactionItem[];
+    usageLogs: AIUsageLogItem[];
+  }) | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchWorkspaceDetail = useCallback(async () => {
@@ -42,8 +48,8 @@ export default function WorkspaceDetailPage({
 
       const resData = await res.json();
       setData(resData);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load workspace details");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to load workspace details");
     } finally {
       setLoading(false);
     }
@@ -124,7 +130,7 @@ export default function WorkspaceDetailPage({
                 </Badge>
               </div>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Owner: <span className="font-semibold text-foreground">{data.owner.name}</span> ({data.owner.email}) • Plan: <span className="uppercase font-semibold text-primary">{data.owner.plan}</span>
+                Owner: <span className="font-semibold text-foreground">{data.owner.name}</span> ({data.owner.email})
               </p>
             </div>
           </div>
@@ -146,15 +152,15 @@ export default function WorkspaceDetailPage({
           </TabsTrigger>
           <TabsTrigger value="billing" className="rounded-xl px-4 text-xs font-semibold gap-2">
             <CreditCard className="h-3.5 w-3.5" />
-            Billing & Plan
+            Wallet Billing
           </TabsTrigger>
           <TabsTrigger value="ledger" className="rounded-xl px-4 text-xs font-semibold gap-2">
             <Coins className="h-3.5 w-3.5" />
-            Credit Ledger
+            Legacy History
           </TabsTrigger>
           <TabsTrigger value="analytics" className="rounded-xl px-4 text-xs font-semibold gap-2">
             <BarChart3 className="h-3.5 w-3.5" />
-            Cost Analytics & Unit Economics
+            Wallet Usage & AI Analytics
           </TabsTrigger>
         </TabsList>
 
@@ -163,11 +169,11 @@ export default function WorkspaceDetailPage({
         </TabsContent>
 
         <TabsContent value="billing">
-          <BillingAndPlanTab data={data} onRefresh={fetchWorkspaceDetail} />
+          <BillingAndPlanTab data={data} />
         </TabsContent>
 
         <TabsContent value="ledger">
-          <CreditLedgerTab data={data} creditTransactions={data.creditTransactions || []} onRefresh={fetchWorkspaceDetail} />
+          <CreditLedgerTab creditTransactions={data.creditTransactions || []} />
         </TabsContent>
 
         <TabsContent value="analytics">

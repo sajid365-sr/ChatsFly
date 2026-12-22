@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const { findFirst } = vi.hoisted(() => ({ findFirst: vi.fn() }));
+
 vi.mock("@/lib/core/db", () => ({
-  db: { chatbot: { findFirst: vi.fn() } },
+  db: { chatbot: { findFirst } },
 }));
 
 vi.mock("@/lib/automations/run", () => ({
@@ -48,5 +50,26 @@ describe("POST /api/automations/evaluate authentication", () => {
     const response = await POST(request);
 
     expect(response.status).toBe(401);
+  });
+
+  it("fails closed when Wallet billing authorization cannot be checked", async () => {
+    findFirst.mockRejectedValueOnce(new Error("database unavailable"));
+    const request = new Request("http://localhost/api/automations/evaluate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-automation-gateway-secret": "gateway-secret",
+      },
+      body: JSON.stringify({
+        chatbotId: "bot_1",
+        sessionId: "session_1",
+        message: "Hello",
+      }),
+    });
+
+    const response = await POST(request);
+    const body = await response.json();
+
+    expect(body.quota).toMatchObject({ allowed: false, reason: "error" });
   });
 });

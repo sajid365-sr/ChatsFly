@@ -1,645 +1,713 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { motion } from "framer-motion";
+import { useEffect, useState, type FormEvent } from "react";
+import { Loader2, RefreshCw, ShieldAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import {
-  BadgeDollarSign,
-  BrainCircuit,
-  Coins,
-  CreditCard,
-  FileText,
-  RefreshCw,
-  ShieldAlert,
-  TrendingUp,
-  Users,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ManualTopupDialog } from "@/components/admin/billing/ManualTopupDialog";
-import { CreateInvoiceDialog } from "@/components/admin/billing/CreateInvoiceDialog";
-import { PaymentIssuesPanel } from "@/components/admin/billing/PaymentIssuesPanel";
-import { EpsSandboxTest } from "@/components/admin/billing/EpsSandboxTest";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { WalletAccountsPanel, WalletLedgerPanel } from "./_components/WalletAdminPanels";
 
-// ─── Types ──────────────────────────────────────────────────────────────────────
-interface OverviewData {
-  totalRevenue: number;
-  mrr: number;
-  totalCreditsDistributed: number;
-  activePaidSubscriptions: number;
-}
-
-interface UserSnippet {
-  name: string;
-  email: string;
-  picture: string | null;
-  userId: string;
-}
-
-interface PaymentRow {
+interface WalletRefundRequest {
   id: string;
-  amount: number;
-  currency: string;
-  gateway: string;
-  paymentStatus: string;
-  packageId: string;
-  createdAt: string;
-  user: UserSnippet;
+  status: string;
+  reason: string;
+  adminNote: string | null;
+  failureReason: string | null;
+  amountRequestedBdt: string;
+  amountApprovedBdt: string | null;
+  executionMode: string | null;
+  externalReference: string | null;
+  requestedAt: string;
+  completedAt: string | null;
+  requester: { userId: string; name: string; email: string } | null;
+  fundingLot: { fundedBdt: string; spentBdt: string; refundedBdt: string };
+  payment: { sessionId: string; gateway: string; completedAt: string | null } | null;
 }
 
-interface CreditRow {
+interface UsageReview {
   id: string;
-  action_type: string;
-  model_tier: string | null;
-  credits_spent: number;
-  chatbotId: string | null;
-  createdAt: string;
-  user: UserSnippet;
-}
-
-interface AIUsageRow {
-  id: string;
-  chatbotId: string | null;
-  channel: string;
-  model: string;
+  status: string;
+  costSource: string;
+  provider: string;
   modelId: string;
-  promptTokens: number;
-  completionTokens: number;
-  totalTokens: number;
-  costUsd: number;
-  costBdt: number;
-  creditsDeducted: number;
-  isFreeMessage: boolean;
+  generationId: string | null;
+  reservationId: string;
+  providerCostUsd: string;
+  billedAmountBdt: string;
+  reviewedByUserId: string | null;
+  reviewNote: string | null;
+  reviewedAt: string | null;
   createdAt: string;
-  user: UserSnippet;
+  merchant: { userId: string; name: string | null; email: string | null } | null;
 }
 
-interface Pagination {
-  page: number;
-  totalPages: number;
-  total: number;
+interface WalletEconomics {
+  walletLiabilityBdt: string;
+  availableBalanceBdt: string;
+  reservedBalanceBdt: string;
+  providerCostBdt: string;
+  merchantUsageBilledBdt: string;
+  grossMarkupBdt: string;
+  fundedBdt: string;
+  refundedBdt: string;
+  refundReservedBdt: string;
+  netAdminAdjustmentsBdt: string;
+  estimatedUsageSettlements: number;
+  usageByCostSource: Array<{
+    costSource: string;
+    settlementCount: number;
+    providerCostBdt: string;
+    grossMarkupBdt: string;
+    billedAmountBdt: string;
+  }>;
+  reviewRequired: UsageReview[];
 }
 
-// ─── Stat Card ──────────────────────────────────────────────────────────────────
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  sub,
-  delay,
+interface WalletPricingRevision {
+  id: string;
+  fxRateBdtPerUsd: string;
+  markupPercent: string;
+  effectiveAt: string;
+  changedByUserId: string | null;
+  changeReason: string | null;
+  createdAt: string;
+}
+
+interface WalletPricing {
+  current: {
+    fxRateBdtPerUsd: string;
+    markupPercent: string;
+    effectiveAt: string | null;
+  };
+  revisions: WalletPricingRevision[];
+}
+
+function getErrorMessage(data: unknown, fallback: string): string {
+  return typeof data === "object" && data !== null && "error" in data
+    ? String(data.error)
+    : fallback;
+}
+
+function formatBdt(value: string, language: string): string {
+  return new Intl.NumberFormat(language, {
+    style: "currency",
+    currency: "BDT",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(value));
+}
+
+function UsageReviewCard({
+  review,
+  language,
+  onUpdated,
 }: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: string;
-  sub?: string;
-  delay: number;
+  review: UsageReview;
+  language: string;
+  onUpdated: () => void;
 }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, delay }}
-      className="rounded-2xl border border-primary/10 bg-card/70 p-5 backdrop-blur-sm shadow-xs"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-muted-foreground">{label}</p>
-          <p className="mt-2 text-2xl font-bold tracking-tight truncate">{value}</p>
-          {sub && <p className="mt-1 text-[11px] text-muted-foreground">{sub}</p>}
-        </div>
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
-          <Icon className="h-4 w-4" />
-        </div>
-      </div>
-    </motion.div>
-  );
-}
-
-// ─── User Cell ──────────────────────────────────────────────────────────────────
-function UserCell({ user }: { user: UserSnippet }) {
-  return (
-    <div className="flex items-center gap-2.5 min-w-0">
-      <Avatar className="h-8 w-8 shrink-0 ring-1 ring-primary/15">
-        <AvatarImage src={user.picture ?? undefined} alt={user.name} />
-        <AvatarFallback className="bg-primary/10 text-primary text-xs font-medium">
-          {user.name ? user.name.charAt(0).toUpperCase() : "U"}
-        </AvatarFallback>
-      </Avatar>
-      <div className="min-w-0">
-        <p className="truncate text-xs font-semibold leading-tight text-foreground">{user.name}</p>
-        <p className="truncate text-[11px] text-muted-foreground leading-tight">{user.email}</p>
-      </div>
-    </div>
-  );
-}
-
-// ─── Payment Status Badge ────────────────────────────────────────────────────────
-function PaymentStatusBadge({ status }: { status: string }) {
-  const map: Record<string, string> = {
-    completed: "border-success/30 bg-success/10 text-success",
-    paid:      "border-success/30 bg-success/10 text-success",
-    pending:   "border-warning/30 bg-warning/10 text-warning",
-    failed:    "border-destructive/30 bg-destructive/10 text-destructive",
-    initiated: "border-info/30 bg-info/10 text-info",
-  };
-  return (
-    <Badge
-      variant="outline"
-      className={cn("text-[10px] capitalize font-medium px-2 py-0.5 rounded-md", map[status.toLowerCase()] ?? "border-border bg-muted/40 text-muted-foreground")}
-    >
-      {status}
-    </Badge>
-  );
-}
-
-// ─── Pagination Row ──────────────────────────────────────────────────────────────
-function PaginationRow({ pagination, onPage }: { pagination: Pagination; onPage: (p: number) => void }) {
   const { t } = useTranslation("admin");
-  return (
-    <div className="flex items-center justify-between border-t border-border/50 bg-muted/20 px-5 py-3">
-      <p className="text-[11px] text-muted-foreground">
-        {t("billing.pagination.total", { count: pagination.total })}
-      </p>
-      <div className="flex items-center gap-1">
-        <Button variant="ghost" size="icon" className="h-7 w-7 rounded-lg" disabled={pagination.page <= 1} onClick={() => onPage(pagination.page - 1)}>
-          <ChevronLeft className="h-3.5 w-3.5" />
-        </Button>
-        <span className="min-w-[60px] text-center text-[11px] text-muted-foreground">
-          {pagination.page} / {pagination.totalPages}
-        </span>
-        <Button variant="ghost" size="icon" className="h-7 w-7 rounded-lg" disabled={pagination.page >= pagination.totalPages} onClick={() => onPage(pagination.page + 1)}>
-          <ChevronRight className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-    </div>
-  );
-}
+  const [providerCostUsd, setProviderCostUsd] = useState(review.providerCostUsd);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
 
-// ─── Empty / Loading State ───────────────────────────────────────────────────────
-function TableState({ text }: { text: string }) {
-  return <div className="py-16 text-center text-sm text-muted-foreground">{text}</div>;
-}
-
-/**
- * Tab trigger-এর শেয়ার করা class — চারটি tab একই চেহারা পায়, তাই একবারই লেখা।
- * (আগে চার জায়গায় copy-paste ছিল, একটি বদলালে বাকিগুলো পুরনো থেকে যেত।)
- */
-const TAB_TRIGGER_CLASS = cn(
-  "inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-all",
-  "data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm",
-  "data-[selected]:bg-primary data-[selected]:text-primary-foreground",
-  "data-[active]:bg-primary data-[active]:text-primary-foreground"
-);
-
-// ─── Main Page ──────────────────────────────────────────────────────────────────
-/**
- * Inner content — `useSearchParams()` ব্যবহার করে, তাই `<Suspense>` boundary
- * দরকার (Next.js App Router requirement)।
- *
- * Deep-link সমর্থন করে: `/admin/billing?tab=issues&userId=<id>` —
- * workspace-এর "Payment Issues" card থেকে আসা link এভাবেই আসে।
- */
-function AdminBillingContent() {
-  const { t } = useTranslation("admin");
-  const searchParams = useSearchParams();
-
-  // Deep-link: কোন tab খুলবে ও (থাকলে) কোন merchant-এ সীমাবদ্ধ থাকবে
-  const initialTab = searchParams.get("tab") ?? "payments";
-  const filterUserId = searchParams.get("userId") ?? undefined;
-
-  const [overview, setOverview]           = useState<OverviewData | null>(null);
-  const [overviewLoading, setOvLoading]   = useState(true);
-
-  const [payments, setPayments]           = useState<PaymentRow[]>([]);
-  const [paymentsPage, setPaymentsPage]   = useState(1);
-  const [paymentsPag, setPaymentsPag]     = useState<Pagination | null>(null);
-  const [paymentsLoading, setPmtLoading]  = useState(false);
-
-  const [credits, setCredits]             = useState<CreditRow[]>([]);
-  const [creditsPage, setCreditsPage]     = useState(1);
-  const [creditsPag, setCreditsPag]       = useState<Pagination | null>(null);
-  const [creditsLoading, setCrLoading]    = useState(false);
-  const [creditFilter, setCreditFilter]   = useState("all");
-
-  const [aiLogs, setAiLogs]              = useState<AIUsageRow[]>([]);
-  const [aiPage, setAiPage]              = useState(1);
-  const [aiPag, setAiPag]               = useState<Pagination | null>(null);
-  const [aiLoading, setAiLoading]        = useState(false);
-
-  // খোলা issue সংখ্যা — tab-এ badge হিসেবে দেখানো হয়, যাতে admin চোখ এড়িয়ে
-  // না যান। Panel নিজে refresh হলে `onCountChange` দিয়ে এটি sync থাকে।
-  const [issueCount, setIssueCount]      = useState(0);
-
-  const [topupOpen, setTopupOpen]        = useState(false);
-  const [invoiceOpen, setInvoiceOpen]    = useState(false);
-
-  // ── Fetchers ─────────────────────────────────────────────────────────────────
-  const fetchOverview = useCallback(async () => {
-    setOvLoading(true);
+  const act = async (action: "reconcile" | "release") => {
+    setBusy(true);
     try {
-      const r = await fetch("/api/admin/billing?type=overview");
-      if (!r.ok) throw new Error();
-      setOverview(await r.json());
-    } catch { toast.error(t("billing.loadError")); }
-    finally { setOvLoading(false); }
-  }, [t]);
-
-  const fetchPayments = useCallback(async (page: number) => {
-    setPmtLoading(true);
-    try {
-      const r = await fetch(`/api/admin/billing?type=payments&page=${page}&limit=15`);
-      if (!r.ok) throw new Error();
-      const d = await r.json();
-      setPayments(d.transactions);
-      setPaymentsPag(d.pagination);
-    } catch { toast.error(t("billing.loadError")); }
-    finally { setPmtLoading(false); }
-  }, [t]);
-
-  const fetchCredits = useCallback(async (page: number, actionType: string) => {
-    setCrLoading(true);
-    try {
-      const p = new URLSearchParams({ type: "credits", page: String(page), limit: "15" });
-      if (actionType !== "all") p.set("actionType", actionType);
-      const r = await fetch(`/api/admin/billing?${p}`);
-      if (!r.ok) throw new Error();
-      const d = await r.json();
-      setCredits(d.credits);
-      setCreditsPag(d.pagination);
-    } catch { toast.error(t("billing.loadError")); }
-    finally { setCrLoading(false); }
-  }, [t]);
-
-  const fetchAiLogs = useCallback(async (page: number) => {
-    setAiLoading(true);
-    try {
-      const r = await fetch(`/api/admin/billing?type=ai_usage&page=${page}&limit=15`);
-      if (!r.ok) throw new Error();
-      const d = await r.json();
-      setAiLogs(d.logs);
-      setAiPag(d.pagination);
-    } catch { toast.error(t("billing.loadError")); }
-    finally { setAiLoading(false); }
-  }, [t]);
-
-  /** খোলা issue সংখ্যা — tab badge-এর জন্য। ব্যর্থ হলে চুপচাপ 0 থাকবে। */
-  const fetchIssueCount = useCallback(async () => {
-    try {
-      const params = new URLSearchParams({ type: "issues" });
-      if (filterUserId) params.set("userId", filterUserId);
-      const r = await fetch(`/api/admin/billing?${params}`);
-      if (!r.ok) return;
-      const d = await r.json();
-      setIssueCount(d.total ?? 0);
-    } catch {
-      // badge একটি বিলাসিতা — না পেলে page ভাঙা উচিত নয়
-    }
-  }, [filterUserId]);
-
-  useEffect(() => { fetchOverview(); }, [fetchOverview]);
-  useEffect(() => { fetchPayments(1); }, [fetchPayments]);
-  useEffect(() => { fetchCredits(1, "all"); }, [fetchCredits]);
-  useEffect(() => { fetchAiLogs(1); }, [fetchAiLogs]);
-  useEffect(() => { fetchIssueCount(); }, [fetchIssueCount]);
-
-  const handleRefreshAll = () => {
-    fetchOverview();
-    fetchPayments(paymentsPage);
-    fetchCredits(creditsPage, creditFilter);
-    fetchAiLogs(aiPage);
-    fetchIssueCount();
-  };
-
-  const handleCreditFilter = (val: string) => {
-    setCreditFilter(val);
-    setCreditsPage(1);
-    fetchCredits(1, val);
-  };
-
-  // ── Render ───────────────────────────────────────────────────────────────────
-  return (
-    <div className="flex flex-col gap-6 w-full max-w-full">
-
-      {/* ── Header ── */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
-        className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
-      >
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t("billing.title")}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t("billing.description")}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <EpsSandboxTest
-            result={searchParams.get("eps_sandbox_result")}
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-xl gap-1.5"
-            onClick={handleRefreshAll}
-            disabled={overviewLoading}
-          >
-            <RefreshCw className={cn("h-3.5 w-3.5", overviewLoading && "animate-spin")} />
-            {t("billing.refresh")}
-          </Button>
-          {/* Goodwill / compensation — টাকা ছাড়া credit, কোনো invoice নেই */}
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-xl gap-1.5 border-primary/25 text-primary hover:bg-primary/10"
-            onClick={() => setTopupOpen(true)}
-          >
-            <Coins className="h-3.5 w-3.5" />
-            {t("billing.topup.trigger")}
-          </Button>
-          {/* Merchant নিজে pay করবে — invoice email + payable link */}
-          <Button
-            size="sm"
-            className="rounded-xl gap-1.5 bg-brand-gradient text-primary-foreground hover:opacity-90 transition-opacity"
-            onClick={() => setInvoiceOpen(true)}
-          >
-            <FileText className="h-3.5 w-3.5" />
-            {t("billing.invoice.trigger")}
-          </Button>
-        </div>
-      </motion.div>
-
-      {/* ── Stat Cards ── */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard icon={BadgeDollarSign} label={t("billing.stats.totalRevenue")}
-          value={overviewLoading ? "—" : `৳ ${(overview?.totalRevenue ?? 0).toLocaleString()}`}
-          sub={t("billing.stats.allTime")} delay={0} />
-        <StatCard icon={TrendingUp} label={t("billing.stats.mrr")}
-          value={overviewLoading ? "—" : `৳ ${(overview?.mrr ?? 0).toLocaleString()}`}
-          sub={t("billing.stats.last30Days")} delay={0.06} />
-        <StatCard icon={Coins} label={t("billing.stats.creditsDistributed")}
-          value={overviewLoading ? "—" : (overview?.totalCreditsDistributed ?? 0).toLocaleString()}
-          sub={t("billing.stats.allTransactions")} delay={0.12} />
-        <StatCard icon={Users} label={t("billing.stats.activePaid")}
-          value={overviewLoading ? "—" : (overview?.activePaidSubscriptions ?? 0).toLocaleString()}
-          sub={t("billing.stats.paidPlans")} delay={0.18} />
-      </div>
-
-      {/* ── Tabs (Stacked Vertically: TabsList on top, TabsContent full width below) ── */}
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, delay: 0.22 }}
-        className="w-full"
-      >
-        <Tabs defaultValue={initialTab} className="w-full flex flex-col gap-4">
-
-          {/* Tab navigation bar — ছোট screen-এ অনুভূমিকভাবে scroll করে,
-              যাতে ৪টি tab চাপাচাপি না করে */}
-          <div className="w-full">
-            <TabsList className="inline-flex h-11 w-full items-center justify-start gap-1 overflow-x-auto rounded-xl border border-primary/10 bg-muted/60 p-1 sm:w-auto">
-              <TabsTrigger value="payments" className={TAB_TRIGGER_CLASS}>
-                <CreditCard className="h-3.5 w-3.5" />
-                {t("billing.tabs.payments")}
-              </TabsTrigger>
-              <TabsTrigger value="credits" className={TAB_TRIGGER_CLASS}>
-                <Coins className="h-3.5 w-3.5" />
-                {t("billing.tabs.credits")}
-              </TabsTrigger>
-              <TabsTrigger value="ai_usage" className={TAB_TRIGGER_CLASS}>
-                <BrainCircuit className="h-3.5 w-3.5" />
-                {t("billing.tabs.aiUsage")}
-              </TabsTrigger>
-              <TabsTrigger value="issues" className={TAB_TRIGGER_CLASS}>
-                <ShieldAlert className="h-3.5 w-3.5" />
-                {t("billing.tabs.issues")}
-                {issueCount > 0 && (
-                  <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
-                    {issueCount > 99 ? "99+" : issueCount}
-                  </span>
-                )}
-              </TabsTrigger>
-            </TabsList>
-          </div>
-
-          {/* ─── Payment History ─── */}
-          <TabsContent value="payments" className="w-full mt-0">
-            <div className="w-full overflow-hidden rounded-xl border border-primary/10 bg-card shadow-sm">
-              {paymentsLoading && !payments.length ? (
-                <TableState text={t("billing.loading")} />
-              ) : !payments.length ? (
-                <TableState text={t("billing.empty")} />
-              ) : (
-                <>
-                  {/* Column headers */}
-                  <div className="hidden border-b border-border/50 bg-muted/30 px-5 py-3 md:grid md:grid-cols-5 md:gap-4">
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{t("billing.table.user")}</span>
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{t("billing.table.amount")}</span>
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{t("billing.table.gateway")}</span>
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{t("billing.table.status")}</span>
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{t("billing.table.date")}</span>
-                  </div>
-                  {/* Rows */}
-                  <ul className="divide-y divide-border/40">
-                    {payments.map((tx) => (
-                      <li key={tx.id}
-                        className="grid grid-cols-1 gap-y-2 px-5 py-4 transition-colors hover:bg-primary/[0.04] md:grid md:grid-cols-5 md:items-center md:gap-4"
-                      >
-                        <UserCell user={tx.user} />
-                        <span className="text-xs font-semibold text-foreground">
-                          {tx.currency.toLowerCase()} {tx.amount.toLocaleString()}
-                        </span>
-                        <span className="text-xs capitalize text-muted-foreground">{tx.gateway}</span>
-                        <div>
-                          <PaymentStatusBadge status={tx.paymentStatus} />
-                        </div>
-                        <span className="text-[11px] text-muted-foreground tabular-nums">
-                          {new Date(tx.createdAt).toLocaleDateString()}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  {paymentsPag && paymentsPag.totalPages > 1 && (
-                    <PaginationRow pagination={paymentsPag} onPage={(p) => { setPaymentsPage(p); fetchPayments(p); }} />
-                  )}
-                </>
-              )}
-            </div>
-          </TabsContent>
-
-          {/* ─── Credit Allocations ─── */}
-          <TabsContent value="credits" className="w-full mt-0">
-            <div className="w-full overflow-hidden rounded-xl border border-primary/10 bg-card shadow-sm">
-              {/* Filter toolbar */}
-              <div className="flex items-center justify-between border-b border-border/50 bg-muted/20 px-5 py-3">
-                <p className="text-xs font-medium text-muted-foreground">{t("billing.credits.filterLabel")}</p>
-                <Select value={creditFilter} onValueChange={(value) => handleCreditFilter(value ?? "all")}>
-                  <SelectTrigger className="h-8 w-44 rounded-lg text-xs border-primary/15">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl">
-                    <SelectItem value="all">{t("billing.credits.filterAll")}</SelectItem>
-                    <SelectItem value="admin_topup">admin_topup</SelectItem>
-                    <SelectItem value="reply_economy">reply_economy</SelectItem>
-                    <SelectItem value="reply_standard">reply_standard</SelectItem>
-                    <SelectItem value="reply_premium">reply_premium</SelectItem>
-                    <SelectItem value="enhance_prompt">enhance_prompt</SelectItem>
-                    <SelectItem value="file_embedding">file_embedding</SelectItem>
-                    <SelectItem value="test_chat">test_chat</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {creditsLoading && !credits.length ? (
-                <TableState text={t("billing.loading")} />
-              ) : !credits.length ? (
-                <TableState text={t("billing.empty")} />
-              ) : (
-                <>
-                  <div className="hidden border-b border-border/50 bg-muted/30 px-5 py-3 md:grid md:grid-cols-5 md:gap-4">
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{t("billing.table.user")}</span>
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{t("billing.table.actionType")}</span>
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{t("billing.table.tier")}</span>
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{t("billing.table.credits")}</span>
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{t("billing.table.date")}</span>
-                  </div>
-                  <ul className="divide-y divide-border/40">
-                    {credits.map((cr) => (
-                      <li key={cr.id}
-                        className="grid grid-cols-1 gap-y-2 px-5 py-4 transition-colors hover:bg-primary/[0.04] md:grid md:grid-cols-5 md:items-center md:gap-4"
-                      >
-                        <UserCell user={cr.user} />
-                        <div>
-                          <Badge variant="outline"
-                            className={cn("text-[10px] font-medium rounded-md px-2 py-0.5",
-                              cr.action_type === "admin_topup"
-                                ? "border-success/30 bg-success/10 text-success"
-                                : "border-primary/25 bg-primary/8 text-primary")}>
-                            {cr.action_type}
-                          </Badge>
-                        </div>
-                        <span className="text-xs capitalize text-muted-foreground">{cr.model_tier ?? "—"}</span>
-                        <span className={cn("text-xs font-bold tabular-nums",
-                          cr.credits_spent < 0 ? "text-success" : "text-destructive")}>
-                          {cr.credits_spent < 0 ? "+" : "−"}{Math.abs(cr.credits_spent)}
-                        </span>
-                        <span className="text-[11px] text-muted-foreground tabular-nums">
-                          {new Date(cr.createdAt).toLocaleDateString()}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  {creditsPag && creditsPag.totalPages > 1 && (
-                    <PaginationRow pagination={creditsPag} onPage={(p) => { setCreditsPage(p); fetchCredits(p, creditFilter); }} />
-                  )}
-                </>
-              )}
-            </div>
-          </TabsContent>
-
-          {/* ─── AI Usage Logs ─── */}
-          <TabsContent value="ai_usage" className="w-full mt-0">
-            <div className="w-full overflow-hidden rounded-xl border border-primary/10 bg-card shadow-sm">
-              {aiLoading && !aiLogs.length ? (
-                <TableState text={t("billing.loading")} />
-              ) : !aiLogs.length ? (
-                <TableState text={t("billing.empty")} />
-              ) : (
-                <>
-                  <div className="hidden border-b border-border/50 bg-muted/30 px-5 py-3 md:grid md:grid-cols-6 md:gap-4">
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{t("billing.table.user")}</span>
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{t("billing.table.model")}</span>
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{t("billing.table.platform")}</span>
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{t("billing.table.tokens")}</span>
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{t("billing.table.costUSD")}</span>
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{t("billing.table.date")}</span>
-                  </div>
-                  <ul className="divide-y divide-border/40">
-                    {aiLogs.map((log) => (
-                      <li key={log.id}
-                        className="grid grid-cols-1 gap-y-2 px-5 py-4 transition-colors hover:bg-primary/[0.04] md:grid md:grid-cols-6 md:items-center md:gap-4"
-                      >
-                        <UserCell user={log.user} />
-                        <span className="truncate text-xs text-muted-foreground" title={log.model}>
-                          {log.model.length > 25 ? log.model.slice(0, 22) + "…" : log.model}
-                        </span>
-                        <div>
-                          <Badge variant="secondary" className="text-[10px] capitalize rounded-md px-2 py-0.5">{log.channel}</Badge>
-                        </div>
-                        <span className="text-xs tabular-nums text-muted-foreground">{log.totalTokens.toLocaleString()}</span>
-                        <span className="text-xs font-medium tabular-nums">
-                          {log.isFreeMessage
-                            ? <span className="text-success text-[10px] font-semibold">Free</span>
-                            : `$${log.costUsd.toFixed(5)}`}
-                        </span>
-                        <span className="text-[11px] text-muted-foreground tabular-nums">
-                          {new Date(log.createdAt).toLocaleDateString()}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  {aiPag && aiPag.totalPages > 1 && (
-                    <PaginationRow pagination={aiPag} onPage={(p) => { setAiPage(p); fetchAiLogs(p); }} />
-                  )}
-                </>
-              )}
-            </div>
-          </TabsContent>
-
-          {/* ─── Payment Issues (failed / duplicate / refund / dispute) ─── */}
-          <TabsContent value="issues" className="w-full mt-0">
-            <PaymentIssuesPanel userId={filterUserId} onCountChange={setIssueCount} />
-          </TabsContent>
-
-        </Tabs>
-      </motion.div>
-
-      {/* ── Dialogs ── */}
-      <ManualTopupDialog
-        open={topupOpen}
-        onOpenChange={setTopupOpen}
-        onSuccess={handleRefreshAll}
-      />
-
-      <CreateInvoiceDialog
-        open={invoiceOpen}
-        onOpenChange={setInvoiceOpen}
-        onSuccess={handleRefreshAll}
-      />
-    </div>
-  );
-}
-
-/**
- * Admin Billing page — revenue, credit allocations, AI usage audit এবং
- * payment issues (failed / duplicate / refund / dispute) একই জায়গায়।
- *
- * `AdminBillingContent` `useSearchParams()` ব্যবহার করে (deep-link:
- * `/admin/billing?tab=issues&userId=...`), তাই `<Suspense>` boundary লাগে।
- */
-export default function AdminBillingPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="flex items-center justify-center p-12 text-sm text-muted-foreground">
-          <RefreshCw className="mr-2 h-5 w-5 animate-spin text-primary" />
-          Loading Billing…
-        </div>
+      const response = await fetch("/api/admin/wallet/economics", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          settlementId: review.id,
+          reason: reason.trim(),
+          ...(action === "reconcile" ? { providerCostUsd: providerCostUsd.trim() } : {}),
+        }),
+      });
+      const data: unknown = await response.json();
+      if (!response.ok) throw new Error(getErrorMessage(data, t("walletBilling.actionFailed")));
+      if (
+        action === "reconcile" &&
+        typeof data === "object" &&
+        data !== null &&
+        "status" in data &&
+        data.status === "review_required"
+      ) {
+        toast.warning(t("walletBilling.reviewStillRequired"));
+      } else {
+        toast.success(t("walletBilling.actionSuccess"));
       }
+      onUpdated();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("walletBilling.actionFailed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <article className="space-y-4 rounded-2xl border border-border bg-card p-5">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+        <div className="space-y-1">
+          <h3 className="font-semibold text-foreground">
+            {review.merchant?.name || review.merchant?.email || t("walletBilling.unknownMerchant")}
+          </h3>
+          <p className="text-sm text-muted-foreground">
+            {review.provider} / {review.modelId}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" })
+              .format(new Date(review.createdAt))}
+          </p>
+        </div>
+        <div className="text-sm sm:text-right">
+          <p>{t("walletBilling.reserved", { amount: formatBdt(review.billedAmountBdt, language) })}</p>
+          <p className="text-muted-foreground">
+            {t("walletBilling.reportedCost", { amount: `$${review.providerCostUsd}` })}
+          </p>
+        </div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input
+          value={providerCostUsd}
+          onChange={(event) => setProviderCostUsd(event.target.value)}
+          inputMode="decimal"
+          placeholder={t("walletBilling.providerCostUsd")}
+          aria-label={t("walletBilling.providerCostUsd")}
+          disabled={busy}
+        />
+        <Textarea
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          placeholder={t("walletBilling.reviewReason")}
+          aria-label={t("walletBilling.reviewReason")}
+          className="min-h-10"
+          disabled={busy}
+        />
+      </div>
+      {review.reviewNote && (
+        <p className="text-xs text-muted-foreground">
+          {t("walletBilling.lastReview", {
+            note: review.reviewNote,
+            date: review.reviewedAt
+              ? new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" })
+                  .format(new Date(review.reviewedAt))
+              : "",
+          })}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          disabled={busy || !providerCostUsd.trim() || reason.trim().length < 10}
+          onClick={() => void act("reconcile")}
+        >
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : t("walletBilling.reconcile")}
+        </Button>
+        <Button
+          size="sm"
+          variant="destructive"
+          disabled={busy || reason.trim().length < 10}
+          onClick={() => void act("release")}
+        >
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : t("walletBilling.releaseUnbillable")}
+        </Button>
+      </div>
+    </article>
+  );
+}
+
+function PricingPanel({
+  pricing,
+  onUpdated,
+}: {
+  pricing: WalletPricing;
+  onUpdated: () => void;
+}) {
+  const { t } = useTranslation("admin");
+  const [fxRate, setFxRate] = useState(pricing.current.fxRateBdtPerUsd);
+  const [markup, setMarkup] = useState(pricing.current.markupPercent);
+  const [effectiveAt, setEffectiveAt] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const response = await fetch("/api/admin/wallet/pricing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fxRateBdtPerUsd: fxRate.trim(),
+          markupPercent: markup.trim(),
+          ...(effectiveAt ? { effectiveAt: new Date(effectiveAt).toISOString() } : {}),
+          reason: reason.trim(),
+        }),
+      });
+      const data: unknown = await response.json();
+      if (!response.ok) throw new Error(getErrorMessage(data, t("walletBilling.actionFailed")));
+      toast.success(t("walletBilling.pricingSaved"));
+      setReason("");
+      setEffectiveAt("");
+      onUpdated();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("walletBilling.actionFailed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
+      <div>
+        <h2 className="font-semibold text-foreground">{t("walletBilling.pricingTitle")}</h2>
+        <p className="text-sm text-muted-foreground">{t("walletBilling.pricingDescription")}</p>
+      </div>
+      <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(event) => void save(event)}>
+        <Input
+          value={fxRate}
+          onChange={(event) => setFxRate(event.target.value)}
+          inputMode="decimal"
+          placeholder={t("walletBilling.fxRate")}
+          aria-label={t("walletBilling.fxRate")}
+          required
+        />
+        <Input
+          value={markup}
+          onChange={(event) => setMarkup(event.target.value)}
+          inputMode="decimal"
+          placeholder={t("walletBilling.markup")}
+          aria-label={t("walletBilling.markup")}
+          required
+        />
+        <Input
+          type="datetime-local"
+          value={effectiveAt}
+          onChange={(event) => setEffectiveAt(event.target.value)}
+          aria-label={t("walletBilling.effectiveAt")}
+        />
+        <Input
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          placeholder={t("walletBilling.pricingReason")}
+          aria-label={t("walletBilling.pricingReason")}
+          minLength={10}
+          required
+        />
+        <Button
+          type="submit"
+          className="sm:col-span-2 lg:col-span-4"
+          disabled={busy || !fxRate.trim() || !markup.trim() || reason.trim().length < 10}
+        >
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : t("walletBilling.savePricing")}
+        </Button>
+      </form>
+      {pricing && pricing.revisions.length > 0 && (
+        <div className="space-y-2 border-t border-border pt-4">
+          <h3 className="text-sm font-medium text-foreground">{t("walletBilling.pricingHistory")}</h3>
+          {pricing.revisions.slice(0, 5).map((revision) => (
+            <div key={revision.id} className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+              <span>
+                {t("walletBilling.pricingRevision", {
+                  rate: revision.fxRateBdtPerUsd,
+                  markup: revision.markupPercent,
+                  effectiveAt: new Date(revision.effectiveAt).toLocaleString(),
+                })}
+              </span>
+              <span>{revision.changeReason}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RefundReviewCard({
+  request,
+  onUpdated,
+}: {
+  request: WalletRefundRequest;
+  onUpdated: () => void;
+}) {
+  const { t, i18n } = useTranslation("admin");
+  const [adminNote, setAdminNote] = useState("");
+  const [externalReference, setExternalReference] = useState("");
+  const [evidence, setEvidence] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const amount = new Intl.NumberFormat(i18n.language, {
+    style: "currency",
+    currency: "BDT",
+    minimumFractionDigits: 2,
+  });
+
+  const act = async (
+    action: "approve" | "reject" | "processing" | "complete" | "fail"
+  ) => {
+    setBusy(true);
+    try {
+      const response = await fetch("/api/admin/wallet/refunds", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestId: request.id,
+          action,
+          ...(adminNote.trim() ? { adminNote: adminNote.trim() } : {}),
+          ...(action === "complete"
+            ? {
+                externalReference: externalReference.trim(),
+                evidence: evidence.trim(),
+              }
+            : {}),
+        }),
+      });
+      const data: unknown = await response.json();
+      if (!response.ok) {
+        const message =
+          typeof data === "object" && data !== null && "error" in data
+            ? String(data.error)
+            : t("walletBilling.actionFailed");
+        throw new Error(message);
+      }
+      toast.success(t("walletBilling.actionSuccess"));
+      setAdminNote("");
+      onUpdated();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("walletBilling.actionFailed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const actionButton = (
+    action: "approve" | "reject" | "processing" | "complete" | "fail",
+    label: string,
+    variant: "default" | "outline" | "destructive" = "outline"
+  ) => (
+    <Button
+      size="sm"
+      variant={variant}
+      disabled={busy}
+      onClick={() => void act(action)}
     >
-      <AdminBillingContent />
-    </Suspense>
+      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : label}
+    </Button>
+  );
+
+  return (
+    <article className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-sm">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-semibold text-foreground">
+              {request.requester?.name || request.requester?.email || t("walletBilling.unknownMerchant")}
+            </h2>
+            <Badge variant="outline">{t(`walletBilling.status.${request.status}`, request.status)}</Badge>
+          </div>
+          <p className="text-xs text-muted-foreground">{request.requester?.email}</p>
+          <p className="text-xs text-muted-foreground">
+            {t("walletBilling.requestedAt", {
+              date: new Intl.DateTimeFormat(i18n.language, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              }).format(new Date(request.requestedAt)),
+            })}
+          </p>
+        </div>
+        <div className="text-left sm:text-right">
+          <p className="text-xl font-bold text-foreground">
+            {amount.format(Number(request.amountApprovedBdt ?? request.amountRequestedBdt))}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {t("walletBilling.funded", { amount: amount.format(Number(request.fundingLot.fundedBdt)) })}
+          </p>
+        </div>
+      </div>
+
+      <div className="grid gap-3 rounded-xl bg-muted/30 p-4 text-sm sm:grid-cols-2">
+        <p><span className="text-muted-foreground">{t("walletBilling.transaction")}: </span>{request.payment?.sessionId || "—"}</p>
+        <p><span className="text-muted-foreground">{t("walletBilling.reason")}: </span>{request.reason}</p>
+        {request.adminNote && (
+          <p className="sm:col-span-2">
+            <span className="text-muted-foreground">{t("walletBilling.adminNote")}: </span>
+            {request.adminNote}
+          </p>
+        )}
+        {request.failureReason && (
+          <p className="text-destructive sm:col-span-2">{request.failureReason}</p>
+        )}
+      </div>
+
+      {["requested", "approved", "processing"].includes(request.status) && (
+        <div className="space-y-3">
+          <Textarea
+            value={adminNote}
+            onChange={(event) => setAdminNote(event.target.value)}
+            placeholder={t("walletBilling.notePlaceholder")}
+            aria-label={t("walletBilling.adminNote")}
+            className="min-h-20"
+          />
+          {request.status === "processing" && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                value={externalReference}
+                onChange={(event) => setExternalReference(event.target.value)}
+                placeholder={t("walletBilling.epsReference")}
+                aria-label={t("walletBilling.epsReference")}
+              />
+              <Input
+                value={evidence}
+                onChange={(event) => setEvidence(event.target.value)}
+                placeholder={t("walletBilling.evidence")}
+                aria-label={t("walletBilling.evidence")}
+              />
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {request.status === "requested" && (
+              <>
+                {actionButton("approve", t("walletBilling.approve"), "default")}
+                {actionButton("reject", t("walletBilling.reject"), "destructive")}
+              </>
+            )}
+            {request.status === "approved" &&
+              actionButton("processing", t("walletBilling.markProcessing"), "default")}
+            {request.status === "processing" && (
+              <>
+                {actionButton("complete", t("walletBilling.confirmRefund"), "default")}
+                {actionButton("fail", t("walletBilling.markFailed"), "destructive")}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}
+
+export default function AdminWalletBillingPage() {
+  const { t, i18n } = useTranslation("admin");
+  const [requests, setRequests] = useState<WalletRefundRequest[]>([]);
+  const [economics, setEconomics] = useState<WalletEconomics | null>(null);
+  const [pricing, setPricing] = useState<WalletPricing | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const load = async (url: string) => {
+      const response = await fetch(url);
+      const data: unknown = await response.json();
+      if (!response.ok) throw new Error(getErrorMessage(data, t("walletBilling.loadError")));
+      return data;
+    };
+    Promise.all([
+      load("/api/admin/wallet/refunds?status=all&limit=100"),
+      load("/api/admin/wallet/economics"),
+      load("/api/admin/wallet/pricing"),
+    ])
+      .then(([refundData, economicsData, pricingData]) => {
+        if (!active) return;
+        if (
+          typeof refundData === "object" &&
+          refundData !== null &&
+          "requests" in refundData &&
+          Array.isArray(refundData.requests)
+        ) {
+          setRequests(refundData.requests as WalletRefundRequest[]);
+        }
+        setEconomics(economicsData as WalletEconomics);
+        setPricing(pricingData as WalletPricing);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          toast.error(error instanceof Error ? error.message : t("walletBilling.loadError"));
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [refreshKey, t]);
+
+  const activeRequests = requests.filter((request) =>
+    ["requested", "approved", "processing"].includes(request.status)
+  );
+
+  return (
+    <div className="mx-auto w-full max-w-6xl space-y-8">
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <p className="text-sm font-medium text-primary">{t("walletBilling.eyebrow")}</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-foreground">
+            {t("walletBilling.title")}
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+            {t("walletBilling.description")}
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          onClick={() => {
+            setLoading(true);
+            setRefreshKey((current) => current + 1);
+          }}
+        >
+          <RefreshCw className="mr-2 h-4 w-4" />
+          {t("walletBilling.refresh")}
+        </Button>
+      </header>
+
+      <div className="flex items-start gap-3 rounded-xl border border-warning/30 bg-warning/10 p-4 text-sm text-foreground">
+        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+        <p>{t("walletBilling.manualOnly")}</p>
+      </div>
+
+      {economics && (
+        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {([
+            ["walletLiability", economics.walletLiabilityBdt],
+            ["providerCost", economics.providerCostBdt],
+            ["merchantBilled", economics.merchantUsageBilledBdt],
+            ["grossMarkup", economics.grossMarkupBdt],
+            ["availableBalance", economics.availableBalanceBdt],
+            ["reservedBalance", economics.reservedBalanceBdt],
+            ["funded", economics.fundedBdt],
+            ["refunded", economics.refundedBdt],
+            ["refundReserved", economics.refundReservedBdt],
+            ["netAdminAdjustments", economics.netAdminAdjustmentsBdt],
+          ] as const).map(([label, amount]) => (
+            <article key={label} className="rounded-xl border border-border bg-card p-4">
+              <p className="text-xs text-muted-foreground">{t(`walletBilling.metrics.${label}`)}</p>
+              <p className="mt-1 text-lg font-semibold text-foreground">
+                {formatBdt(amount, i18n.language)}
+              </p>
+            </article>
+          ))}
+          <p className="text-xs text-muted-foreground sm:col-span-2 xl:col-span-4">
+            {t("walletBilling.estimatedSettlements", {
+              count: economics.estimatedUsageSettlements,
+            })}
+          </p>
+          <div className="space-y-2 sm:col-span-2 xl:col-span-4">
+            <h2 className="text-sm font-semibold text-foreground">
+              {t("walletBilling.costSourceBreakdown")}
+            </h2>
+            {economics.usageByCostSource.length ? (
+              economics.usageByCostSource.map((source) => (
+                <div
+                  key={source.costSource}
+                  className="grid gap-2 rounded-lg border border-border bg-card px-4 py-3 text-xs sm:grid-cols-4"
+                >
+                  <span className="font-medium text-foreground">
+                    {t(`walletBilling.costSources.${source.costSource}`, source.costSource)}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {t("walletBilling.settlementCount", { count: source.settlementCount })}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {t("walletBilling.providerCostAmount", { amount: formatBdt(source.providerCostBdt, i18n.language) })}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {t("walletBilling.usageBilled", { amount: formatBdt(source.billedAmountBdt, i18n.language) })}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <p className="text-xs text-muted-foreground">{t("walletBilling.noSettledUsage")}</p>
+            )}
+          </div>
+        </section>
+      )}
+
+      {pricing && (
+        <PricingPanel
+          pricing={pricing}
+          onUpdated={() => {
+            setLoading(true);
+            setRefreshKey((current) => current + 1);
+          }}
+        />
+      )}
+
+      <section className="space-y-4">
+        <h2 className="font-semibold text-foreground">
+          {t("walletBilling.reviewQueue", { count: economics?.reviewRequired.length ?? 0 })}
+        </h2>
+        {economics?.reviewRequired.length ? (
+          economics.reviewRequired.map((review) => (
+            <UsageReviewCard
+              key={review.id}
+              review={review}
+              language={i18n.language}
+              onUpdated={() => {
+                setLoading(true);
+                setRefreshKey((current) => current + 1);
+              }}
+            />
+          ))
+        ) : (
+          <p className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
+            {t("walletBilling.noReviews")}
+          </p>
+        )}
+      </section>
+
+      <WalletAccountsPanel
+        refreshKey={refreshKey}
+        onUpdated={() => {
+          setLoading(true);
+          setRefreshKey((current) => current + 1);
+        }}
+      />
+
+      <WalletLedgerPanel refreshKey={refreshKey} />
+
+      <section className="space-y-4">
+        <h2 className="font-semibold text-foreground">
+          {t("walletBilling.activeRequests", { count: activeRequests.length })}
+        </h2>
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            {t("walletBilling.loading")}
+          </div>
+        ) : activeRequests.length ? (
+          activeRequests.map((request) => (
+            <RefundReviewCard
+              key={request.id}
+              request={request}
+              onUpdated={() => {
+                setLoading(true);
+                setRefreshKey((current) => current + 1);
+              }}
+            />
+          ))
+        ) : (
+          <p className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+            {t("walletBilling.empty")}
+          </p>
+        )}
+      </section>
+
+      {!loading && requests.some((request) => !activeRequests.includes(request)) && (
+        <section className="space-y-3">
+          <h2 className="font-semibold text-foreground">{t("walletBilling.recentResolved")}</h2>
+          {requests
+            .filter((request) => !activeRequests.includes(request))
+            .map((request) => (
+              <RefundReviewCard key={request.id} request={request} onUpdated={() => undefined} />
+            ))}
+        </section>
+      )}
+    </div>
   );
 }

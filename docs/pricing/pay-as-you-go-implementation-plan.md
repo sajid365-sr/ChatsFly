@@ -1,7 +1,7 @@
 # ChatsFly Pay-as-you-go Wallet — Implementation Plan
 
-**অবস্থা:** বাস্তবায়ন চলছে — Phase 0 ও Phase 1 সম্পন্ন
-**স্কোপ:** Phase-ভিত্তিক বাস্তবায়ন; এখনও কোনো PAYG application billing flow live বা database migration প্রয়োগ করা হয়নি।
+**অবস্থা:** Phase 0–6 implementation ও database verification সম্পন্ন; Phase 7 legacy billing retirement-এর code ও অনুমোদিত migration সম্পন্ন; Phase 8 rollout verification বাকি
+**স্কোপ:** PAYG billing এখনও live নয়। Wallet, usage-review audit, low-balance alert ও legacy billing defaults migrations `ChatsFly`-এ প্রয়োগ করা হয়েছে। Feature flag off, active n8n workflow publish করা হয়নি এবং কোনো data reset হয়নি।
 **প্রাইমারি মার্কেট:** বাংলাদেশ
 **প্রাইমারি মুদ্রা:** BDT
 **অনলাইন পেমেন্ট:** EPS
@@ -318,7 +318,7 @@ Project context অনুযায়ী `dev` এবং `main` deployment—দু
 
 **Exit:** Prisma validate/migration diff নিরাপদ; finance rules network/DB-নির্ভর test ছাড়া যাচাইযোগ্য।
 
-**অবস্থা: 🟦 সম্পন্ন** — [Wallet schema](../../prisma/schema/billing.prisma), [Decimal billing rules](../../lib/domain/wallet-billing.ts), [focused tests](../../lib/domain/wallet-billing.test.ts) এবং additive [SQL migration](../../prisma/migrations/20261221151903_payg_wallet_billing/migration.sql) তৈরি ও যাচাই করা হয়েছে। Schema-তে BDT-তে ৮ decimal ও USD cost-এ ১২ decimal precision, available/reserved balance, per-generation funding attribution, idempotency unique constraints এবং refund/pricing audit আছে। Focused tests-এ minimum top-up, precision, FX/markup, insufficient balance, refund eligibility, partial/full refund ও over-limit যাচাই হয়। Migration-টি প্রয়োগ করা হয়নি: local connection `ChatsFly` database-এ, আর `prisma migrate status` এটিকে Prisma Migrate-managed নয় বলে জানিয়েছে; project setup-এ development database আলাদা `ChatsFly_dev`। Migration history baseline/adoption ও সঠিক target যাচাই Phase 8 rollout rehearsal-এর অংশ; এর আগে কোনো database পরিবর্তন করা হবে না। Duplicate provider event বাস্তবে double-settle করে কি না Phase 2 integration test-এ যাচাই হবে।
+**অবস্থা: 🟦 সম্পন্ন** — [Wallet schema](../../prisma/schema/billing.prisma), [Decimal billing rules](../../lib/domain/wallet-billing.ts), [focused tests](../../lib/domain/wallet-billing.test.ts) এবং additive [SQL migration](../../prisma/migrations/20261221151903_payg_wallet_billing/migration.sql) তৈরি ও যাচাই করা হয়েছে। Schema-তে BDT-তে ৮ decimal ও USD cost-এ ১২ decimal precision, available/reserved balance, per-generation funding attribution, idempotency unique constraints এবং refund/pricing audit আছে। Focused tests-এ minimum top-up, precision, FX/markup, insufficient balance, refund eligibility, partial/full refund ও over-limit যাচাই হয়। Phase 2-এ existing schema যাচাই করে `ChatsFly`-এর migration history baseline করা হয়েছে এবং additive migration প্রয়োগ করা হয়েছে; legacy balance বা payment data reset/translate করা হয়নি।
 
 ### Phase 2 — Central usage metering & settlement
 
@@ -330,6 +330,8 @@ Project context অনুযায়ী `dev` এবং `main` deployment—দু
 
 **Exit:** duplicate call double-bill করে না; Wallet negative হয় না; provider cost ও merchant debit আলাদা।
 
+**অবস্থা: 🟦 সম্পন্ন (integration ও database verification)** — Decimal provider-cost resolver, row-locked Wallet reserve/settle service, feature-flagged Next.js AI metering এবং internal OpenAI-compatible Wallet Gateway যোগ হয়েছে। Gateway chat completions ও embeddings reserve→provider→settle করে; n8n-এর local `Core-AI-Brain` ও `Source-File-Upload` exports-এ chat, vision/audio, PDF OCR ও embedding calls gateway-তে নেওয়া হয়েছে। `ChatsFly`-এ migration history baseline করে missing SQL-only migration এবং PAYG migration প্রয়োগ করা হয়েছে; ৭টি database integration test concurrency, replay, reported/estimated cost, insufficient funds, partial settlement ও release যাচাই করেছে। Wallet flag default-off; legacy metering callback duplicate credit charge এড়াতে `billingMode: wallet_gateway` contract ব্যবহার করে। Workflow live instance-এ import/publish করা হয়নি; feature enablement ও rollout Phase 3 funding এবং credentials/host প্রস্তুত হওয়ার পরের কাজ। Ambiguous usage/over-reservation review-required হিসেবে hold হয়; Admin manual review UI Phase 5-এর scope।
+
 ### Phase 3 — EPS custom Wallet top-up
 
 - ৳৫০ minimum-সহ custom amount API/UI।
@@ -338,6 +340,8 @@ Project context অনুযায়ী `dev` এবং `main` deployment—দু
 - Payment history ও receipt-কে subscription নয়, Wallet top-up হিসেবে দেখানো।
 
 **Exit:** Verified EPS payment ছাড়া Wallet বাড়ে না; সফল payment কেবল একবার grant হয়।
+
+**অবস্থা: 🟦 সম্পন্ন (database verification সহ)** — custom BDT top-up, EPS verification/IPN, exactly-once Wallet credit, history/receipt এবং amount mismatch/idempotency test আছে। `ChatsFly` integration suite-এ top-up verification পাস করেছে। PAYG cutover এখনো হয়নি।
 
 ### Phase 4 — Refund domain ও manual-ready execution
 
@@ -350,6 +354,8 @@ Project context অনুযায়ী `dev` এবং `main` deployment—দু
 
 **Exit:** refund status কখনো external/manual confirmation ছাড়া completed হয় না; same deposit twice refund করা অসম্ভব।
 
+**অবস্থা: 🟦 সম্পন্ন (database verification সহ)** — eligibility, reserve/state transitions, correction ledger এবং manual EPS execution যাচাই করা হয়েছে। Refund completion ও failed-refund balance restore-এর focused DB tests এবং পূর্ণ Wallet integration suite পাস করেছে।
+
 ### Phase 5 — Admin economics & reconciliation
 
 - Markup/FX controls, validation/audit history, defaults ও effective-time semantics।
@@ -359,24 +365,35 @@ Project context অনুযায়ী `dev` এবং `main` deployment—দু
 
 **Exit:** Admin expected revenue, actual provider cost ও Wallet liability reconcile করতে পারেন।
 
+**অবস্থা: 🟦 সম্পন্ন (migration ও database verification সহ)** — Admin economics, pricing revisions, usage review/audit, wallet adjustment/suspension এবং ledger UI যাচাই করা হয়েছে। `20261222120000_payg_usage_review_audit` migration `ChatsFly`-এ প্রয়োগ হয়েছে; Wallet DB integration suite পাস করেছে।
+
 ### Phase 6 — Merchant UI, localization ও communication
 
 - Plan/credit quota UI থেকে Wallet balance, money history, usage spend, runway meter ও top-up entrypoint।
 - Bengali ও English locale JSON।
 - Invoice/receipt, email, alerts, refund request/response, settings, usage ও navigation update।
+- পাঁচ দিনের runway threshold-এ Wallet low-balance email/in-app alert, recovery-তে alert reset, Wallet top-up CTA এবং channel preferences।
+- Verified EPS top-up receipt ও refund status email/in-app notification; preferences API-তে strict key/type validation।
 - Light/dark ও responsive validation।
 
 **Exit:** UI কোনো Plan quota বা AI Credit/token সংখ্যা দাবি করে না; টাকা-ভিত্তিক হিসাব স্পষ্ট।
 
+**অবস্থা: 🟦 সম্পন্ন (targeted UI/API/DB checks সহ)** — merchant Wallet balance, history, usage spend/runway, top-up/refund entry points, low-balance CTA/alerts, channel preferences এবং Bengali/English communication যোগ হয়েছে। Alert policy unit tests 2/2 ও Wallet database integration suite 16/16 পাস করেছে; light/dark browser-level visual QA Phase 8 cutover checklist-এ থাকবে।
+
 ### Phase 7 — Plan/Trial/Region/Gateway retirement
 
-- সব Plan-entitlement gate সিদ্ধান্ত অনুযায়ী remove/replace।
-- Trial, reset-credit cron, expiry/downgrade, subscription invoice logic retire।
-- Global/USD pricing, UddoktaPay ও Stripe runtime path/config remove; EPS-only flow রেখে test।
-- Admin, merchant, n8n, cron, webhook, docs, env example, dependency ও tests-এ stale reference audit।
-- `project_analysis.md` এবং directly related docs update।
+- Plan-ভিত্তিক feature gate/limit remove; product access Wallet balance-এর সঙ্গে গুলিয়ে না ফেলা।
+- Trial, credit-reset cron, expiry/downgrade এবং subscription invoice write paths retire; historical account/payment data অক্ষত রাখা।
+- Public pricing BDT Wallet-only; EPS ছাড়া পুরোনো payment write paths retire।
+- Admin legacy billing mutations `410 LEGACY_BILLING_RETIRED`; legacy invoice read-only।
+- Referral tracking/reward paths retire; referral history account export-এ সংরক্ষিত।
+- n8n AI provider calls local workflow exports-এ Wallet Gateway-তে route; live workflows publish করা Phase 8-এর অনুমোদিত cutover।
+- Admin workspace economics এবং AI observability settled Wallet usage থেকে billed amount/markup দেখায়; AI provider cost আলাদা metric।
+- `project_analysis.md`, handoff ও সরাসরি সম্পর্কিত docs update।
 
-**Exit:** runtime বা UI-তে পুরোনো Gateway/Tier checkout reachable নয়; সব feature access policy test-passed।
+**Exit:** customer/admin-এর reachable checkout বা AI billing path legacy Plan/Credit billing ব্যবহার করে না; disabled Wallet flag বা authorization ব্যর্থ হলে AI fail-closed; historical financial records delete/reset হয় না।
+
+**অবস্থা: 🟦 code ও অনুমোদিত migration সম্পন্ন** — public pricing, merchant billing UI/API, legacy Admin billing writes, trial/reset/downgrade cron routes, old EPS sandbox routes এবং referral tracking retire করা হয়েছে। Admin finance ও observability এখন settled Wallet billing দেখায়; plan price আর revenue proxy নয়। Region cookie ভাষা/localization-এর জন্য রাখা হয়েছে, pricing-এর জন্য নয়। `20261222120002_retire_legacy_billing_defaults` migration ব্যবহারকারীর স্পষ্ট অনুমোদনে `ChatsFly`-এ প্রয়োগ করা হয়েছে; এটি শুধু column defaults বদলায়, বিদ্যমান row নয়। Wallet feature flag off, active n8n workflows অপরিবর্তিত এবং কোনো billing history reset করা হয়নি।
 
 ### Phase 8 — Cutover, monitoring ও rollout
 
@@ -387,6 +404,8 @@ Project context অনুযায়ী `dev` এবং `main` deployment—দু
 - User-এর নির্দেশ ছাড়া কোনো push/deploy নয়।
 
 **Exit:** smoke test ও financial reconciliation pass; user অনুমোদন ছাড়া live cutover নয়।
+
+**অবস্থা: 🟨 Phase 8 verification চলছে; rollout pending** — `ChatsFly`-এর Wallet integration suite ১৬/১৬ পাস করেছে; public `/pricing` ও `/api/pricing/payg` smoke check সফল, Light/Dark এবং 375px/1440px layout-এ horizontal overflow পাওয়া যায়নি। PAYG flag off; Phase 7 migration প্রয়োগ হয়েছে এবং migration status up to date। Read-only reconciliation-এ একটি BDT 500 EPS Sandbox payment, funding lot ও ledger amount মিলে গেছে। Authenticated merchant `/dashboard/usage`-এ BDT 500 available, BDT 0 reserved ও BDT 0 AI spend দেখা গেছে; low-balance, refund ও AI-settlement test এখনও বাকি। সংযুক্ত n8n instance-এ Core-AI-Brain ও Source-File-Upload-এর active version Wallet Gateway ব্যবহার করছে না; Instagram-Integration ও WhatsApp-Integration inactive দেখাচ্ছে—local exports import/publish ও staging run-এর আগে intended instance/workflow set নিশ্চিত করতে হবে। Pre-migration backup/rehearsal অনুপস্থিত; migration ইতিমধ্যে apply হওয়ায় এটি rollout exception, পরবর্তী schema migration rehearsal বাধ্যতামূলক। Monitoring/rollback runbook [handoff](./pay-as-you-go-handoff.md)-এ আছে। বিস্তারিত [handoff](./pay-as-you-go-handoff.md)-এ।
 
 ---
 

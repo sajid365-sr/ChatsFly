@@ -17,6 +17,8 @@
 export type AIErrorCode =
   /** No `OPENROUTER_API_KEY` in the environment — nothing can be called at all. */
   | "not_configured"
+  /** Wallet billing is disabled, so customer AI calls must remain closed. */
+  | "billing_disabled"
   /** The owner's credits ran out. The call was never made, so nothing was spent. */
   | "quota_exceeded"
   /** An admin suspended the workspace. */
@@ -34,6 +36,7 @@ export type AIErrorCode =
 
 const HTTP_STATUS: Record<AIErrorCode, number> = {
   not_configured: 503,
+  billing_disabled: 503,
   quota_exceeded: 402,
   workspace_suspended: 403,
   provider_out_of_credit: 503,

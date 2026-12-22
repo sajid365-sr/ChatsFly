@@ -251,7 +251,7 @@ describe("usage-alerts service tripwire", () => {
     expect(thresholds).not.toContain("planExpiresAt");
   });
 
-  it("🔴 cron route `scanRenewalReminders` ডাকে", () => {
+  it("cron route scans Wallet low-balance alerts instead of legacy renewals", () => {
     const cronSource = readFileSync(
       fileURLToPath(
         new URL("../../app/api/cron/usage-alerts/route.ts", import.meta.url)
@@ -259,22 +259,18 @@ describe("usage-alerts service tripwire", () => {
       "utf8"
     );
 
-    expect(cronSource).toContain("scanRenewalReminders");
-    expect(cronSource).toMatch(/await scanRenewalReminders\(/);
-    // ✅ scan + reminder আলাদা নামে গোনা হয় — "৩টি alert" বললে বোঝা যেত না
-    //    কতটি credit-শেষের আর কতটি মেয়াদ-শেষের
-    expect(cronSource).toContain("renewalReminders: renewal.sent");
+    expect(cronSource).toContain("processWalletLowBalanceAlerts");
+    expect(cronSource).not.toContain("scanRenewalReminders");
+    expect(cronSource).not.toContain("scanUsageThresholds");
   });
 
-  it("🔴 `/api/usage` hook অটুট — cron ছাড়া এটিই একমাত্র পথ", () => {
-    // ⚠️ TASK-22: `/api/cron/*` Clerk middleware-এ আটকায়। hook-টি সরালে
-    //    reminder প্রোডাকশনে কখনো যেত না, আর কোনো টেস্ট তা ধরত না।
+  it("usage summary exposes Wallet balance without invoking legacy renewal reminders", () => {
     const usageRoute = readFileSync(
       fileURLToPath(new URL("../../app/api/usage/route.ts", import.meta.url)),
       "utf8"
     );
 
-    expect(usageRoute).toContain("checkRenewalReminder");
-    expect(usageRoute).toMatch(/checkRenewalReminder\(user\.userId\)/);
+    expect(usageRoute).toContain("availableBalanceBdt");
+    expect(usageRoute).not.toContain("checkRenewalReminder");
   });
 });

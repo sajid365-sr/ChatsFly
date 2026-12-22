@@ -22,18 +22,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { USER_ROLES } from "@/lib/domain/admin-schemas";
-import { PLAN_KEYS } from "@/lib/domain/plan-config";
 
 export type AdminUserRow = {
   userId: string;
   email: string;
   name: string;
   picture?: string | null;
-  plan: string;
   role: string;
   region: string;
-  creditsBalance: number;
-  includedCredits: number;
   _count: { chatbots: number; workspaces: number };
 };
 
@@ -55,21 +51,15 @@ export function UserEditDialog({
   const { t } = useTranslation("admin");
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
-    plan: "starter",
     role: "user",
     region: "bd",
-    creditsBalance: 0,
-    includedCredits: 0,
   });
 
   useEffect(() => {
     if (user) {
       setForm({
-        plan: user.plan,
         role: user.role,
         region: user.region,
-        creditsBalance: user.creditsBalance,
-        includedCredits: user.includedCredits,
       });
     }
   }, [user]);
@@ -108,22 +98,6 @@ export function UserEditDialog({
             </DialogHeader>
 
             <div className="grid gap-4 py-2">
-              <div className="grid gap-2">
-                <Label>{t("users.fields.plan")}</Label>
-                <Select value={form.plan} onValueChange={(v) => setForm((f) => ({ ...f, plan: v ?? f.plan }))}>
-                  <SelectTrigger className="rounded-xl">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PLAN_KEYS.map((p) => (
-                      <SelectItem key={p} value={p}>
-                        {p.charAt(0).toUpperCase() + p.slice(1)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
               {canManageRoles && (
                 <div className="grid gap-2">
                   <Label>{t("users.fields.role")}</Label>
@@ -153,33 +127,6 @@ export function UserEditDialog({
                     <SelectItem value="global">Global</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="grid gap-2">
-                  <Label>{t("users.fields.creditsBalance")}</Label>
-                  <Input
-                    type="number"
-                    min={0}
-                    value={form.creditsBalance}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, creditsBalance: parseInt(e.target.value, 10) || 0 }))
-                    }
-                    className="rounded-xl"
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label>{t("users.fields.includedCredits")}</Label>
-                  <Input
-                    type="number"
-                    min={0}
-                    value={form.includedCredits}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, includedCredits: parseInt(e.target.value, 10) || 0 }))
-                    }
-                    className="rounded-xl"
-                  />
-                </div>
               </div>
 
               <p className="text-xs text-muted-foreground">

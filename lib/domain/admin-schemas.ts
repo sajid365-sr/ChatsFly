@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { PLAN_KEYS } from "./plan-config";
 
 /**
  * `internal` is a staff-only product tier: it unlocks internal entitlements
@@ -10,12 +9,9 @@ export const USER_ROLES = ["user", "internal", "admin", "super_admin"] as const;
 export const PLATFORM_CATEGORIES = ["social", "messaging", "automation", "website"] as const;
 
 export const adminUserUpdateSchema = z.object({
-  plan: z.enum(PLAN_KEYS).optional(),
   role: z.enum(USER_ROLES).optional(),
   region: z.enum(["bd", "global"]).optional(),
-  creditsBalance: z.number().int().min(0).optional(),
-  includedCredits: z.number().int().min(0).optional(),
-});
+}).strict();
 
 export type AdminUserUpdateInput = z.infer<typeof adminUserUpdateSchema>;
 

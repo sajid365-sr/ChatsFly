@@ -59,6 +59,7 @@ const isPublicRoute = createRouteMatcher([
   '/dashboard/payment/success(.*)',  // Payment success page is public
   '/payment/success(.*)',            // Clean URL payment success page
   '/api/contact(.*)',                // Public contact / demo form submissions
+  '/api/pricing/payg(.*)',           // Public BDT minimum top-up details only
   '/api/test(.*)'
 ])
 

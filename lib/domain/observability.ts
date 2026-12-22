@@ -22,7 +22,6 @@
  */
 
 import { AI_TASKS, isAITask, type AITask } from "@/lib/domain/ai-task";
-import type { UnitEconomics } from "@/lib/domain/unit-economics";
 
 /** Task bucket for a usage row whose kind cannot be established from either column. */
 export const OTHER_TASK = "other" as const;
@@ -248,24 +247,22 @@ export interface CostSourceRow {
   costBdt: number;
 }
 
-/** One workspace's spend, priced against its own plan. */
+/** One workspace's AI provider cost and settled Wallet billing. */
 export interface WorkspaceCostRow {
   /** The workspace's public id, or `null` for calls not attributed to one. */
   workspaceId: string | null;
   name: string;
   ownerEmail: string | null;
-  plan: string | null;
-  region: string | null;
   calls: number;
   totalTokens: number;
   costUsd: number;
   costBdt: number;
-  /**
-   * Revenue, profit and margin for this workspace, from the same helper the
-   * workspace admin screens use. `netProfitBdt` and `netMarginPercent` are
-   * `null` when the plan price cannot be read.
-   */
-  economics: UnitEconomics | null;
+  walletCalls: number;
+  /** Null when this period has no settled Wallet usage for the workspace. */
+  walletProviderCostBdt: number | null;
+  walletBilledAmountBdt: number | null;
+  walletMarkupBdt: number | null;
+  walletMarginPercent: number | null;
 }
 
 export interface ObservabilityTotals {
@@ -275,7 +272,6 @@ export interface ObservabilityTotals {
   completionTokens: number;
   costUsd: number;
   costBdt: number;
-  creditsDeducted: number;
   /** Workspaces with at least one call in the window. */
   workspaces: number;
   /** How many rows' tasks had to be read from the legacy `channel` column. */
@@ -284,21 +280,15 @@ export interface ObservabilityTotals {
   latency: LatencyStats;
 }
 
-/** Revenue context for the window, stated with its own uncertainty. */
-export interface ObservabilityRevenue {
-  /** Sum of plan prices that could be read, in BDT. */
-  totalMrrBdt: number;
-  /** Workspaces counted in `totalMrrBdt`. */
-  pricedWorkspaces: number;
-  /** Workspaces left out because their plan price is negotiated or unknown. */
-  unpricedWorkspaces: number;
+/** Currency conversion context for provider costs shown in the report. */
+export interface ObservabilityCurrency {
   usdToBdtRate: number;
 }
 
 export interface ObservabilityReport {
   range: ObservabilityRange;
   totals: ObservabilityTotals;
-  revenue: ObservabilityRevenue;
+  currency: ObservabilityCurrency;
   byTask: TaskBreakdownRow[];
   byModel: ModelBreakdownRow[];
   byCostSource: CostSourceRow[];

@@ -11,7 +11,6 @@ import { AutoTrainProfilePicker, type ConnectedProfile } from "./AutoTrainProfil
 import { AutoTrainProgress } from "./AutoTrainProgress";
 import { AutoTrainReview } from "./AutoTrainReview";
 import { AutoTrainHistory } from "./AutoTrainHistory";
-import { AUTO_TRAIN_FEE } from "@/lib/domain/credit-config";
 
 const DEFAULT_SOURCE_OPTIONS: ConversationSourceOptions = { mode: "recent", count: 25 };
 
@@ -68,7 +67,6 @@ export function AutoTrainSection({
     const [profilesLoading, setProfilesLoading] = useState(true);
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [sourceOptions, setSourceOptions] = useState<Record<string, ConversationSourceOptions>>({});
-    const [credits, setCredits] = useState<number | null>(null);
     const [drafts, setDrafts] = useState<AutoTrainDrafts>(EMPTY_DRAFTS);
     const [busy, setBusy] = useState(false);
     const [activeJobId, setActiveJobId] = useState<string | null>(null);
@@ -126,23 +124,10 @@ export function AutoTrainSection({
         }
     }, [agentId, agentName, agents, scope, t]);
 
-    // Load credit balance
-    const loadCredits = useCallback(async () => {
-        try {
-            const res = await fetch("/api/user/credits");
-            if (!res.ok) return;
-            const data = await res.json();
-            if (typeof data?.creditsBalance === "number") setCredits(data.creditsBalance);
-        } catch {
-            // Non-fatal — credits line just won't show
-        }
-    }, []);
-
     useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- Begin remote profile and credit loading for the active agent.
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- Begin remote profile loading for the active agent.
         loadProfiles();
-        loadCredits();
-    }, [loadProfiles, loadCredits]);
+    }, [loadProfiles]);
 
     useEffect(() => {
         if (scope !== "workspace" || !workspaceId || !activeJobId || learningJob?.status === "failed") return;
@@ -186,9 +171,6 @@ export function AutoTrainSection({
                 const draftCount = (resultDrafts?.faqs.length ?? 0)
                     + (resultDrafts?.sampleReplies.length ?? 0)
                     + (resultDrafts?.content.length ?? 0);
-                if (typeof data.job.creditsSpent === "number" && credits !== null) {
-                    setCredits(Math.max(0, credits - data.job.creditsSpent));
-                }
                 if (Number(data.job.failedSources) > 0) {
                     toast.warning(t("autoTrain.partialSources", "{{count}} source(s) could not be read; available conversations were still processed.", {
                         count: data.job.failedSources,
@@ -224,7 +206,7 @@ export function AutoTrainSection({
             disposed = true;
             clearInterval(timer);
         };
-    }, [activeJobId, credits, learningJob?.status, scope, t, workspaceId]);
+    }, [activeJobId, learningJob?.status, scope, t, workspaceId]);
 
     const toggleProfile = (profileId: string) => {
         setSelected((prev) => {
@@ -314,12 +296,6 @@ export function AutoTrainSection({
 
             const data = await res.json();
 
-            if (res.status === 402) {
-                toast.error(t("autoTrain.insufficientCredits", "Not enough credits to auto-train."));
-                setStage("picker");
-                return;
-            }
-
             if (!res.ok) {
                 throw new Error(data?.error || "Failed");
             }
@@ -335,22 +311,19 @@ export function AutoTrainSection({
                             ? "The selected date range was only partially searched. Narrow the date range and try again."
                             : data.warning === "no_conversations"
                                 ? "No conversations found on the selected platforms yet."
-                                : "No suggestions with verifiable conversation evidence were found. No credits were charged."
+                                : "No suggestions with verifiable conversation evidence were found."
                     )
                 );
                 setStage("picker");
                 return;
             }
             if (data.warning === "source_fetch_failed") {
-                toast.error(t("autoTrain.sourceFetchFailed", "The selected sources could not be read. Check the channel connection and try again. No credits were charged."));
+                toast.error(t("autoTrain.sourceFetchFailed", "The selected sources could not be read. Check the channel connection and try again."));
                 setStage("picker");
                 return;
             }
 
             setDrafts(data.drafts as AutoTrainDrafts);
-            if (typeof data?.meta?.creditsSpent === "number" && credits !== null) {
-                setCredits(credits - data.meta.creditsSpent);
-            }
             // Brief beat so the 100% state is visible
             setTimeout(() => setStage("review"), 500);
         } catch {
@@ -452,8 +425,6 @@ export function AutoTrainSection({
                     selected={selected}
                     sourceOptions={sourceOptions}
                     allowAdvancedSelection={scope === "workspace"}
-                    fee={AUTO_TRAIN_FEE}
-                    creditsAvailable={credits}
                     busy={busy}
                     onToggle={toggleProfile}
                     onOptionsChange={setOptions}

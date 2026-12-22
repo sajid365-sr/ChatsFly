@@ -73,15 +73,7 @@ export async function GET(
       refundStatus: invoice.refundStatus,
       createdAt: invoice.createdAt,
       completedAt: invoice.completedAt,
-      // Merchant UI-তে "Pay Now" দেখানো হবে কি না — server-ই সিদ্ধান্ত নেয়,
-      // যাতে client-এ নিয়ম দুবার লেখা না হয়।
-      // ⚠️ অনলাইন payment শুধু BDT invoice-এ — non-BDT invoice admin offline
-      // (bank/cash) নিষ্পত্তি করেন, তাই সেখানে pay button ওঠা উচিত নয়।
-      isPayable:
-        invoice.currency === "bdt" &&
-        !invoice.grantedAt &&
-        invoice.paymentStatus === "pending" &&
-        invoice.status === "awaiting_payment",
+      isPayable: false,
     });
   } catch (error) {
     console.error("[INVOICE_DETAILS_GET]", error);

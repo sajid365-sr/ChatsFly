@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import {
@@ -13,7 +13,7 @@ import {
   ChevronDown,
   Gauge,
   CreditCard,
-  Rocket,
+  Wallet,
   LayoutDashboard,
   Inbox,
   ShoppingBag,
@@ -64,12 +64,10 @@ type SidebarNavItem = {
   exact?: boolean;
 };
 
-type SidebarUsage = {
-  plan?: string;
-  ecommerceEnabled?: boolean;
-  includedCreditsTotal?: number;
-  creditsUsedThisCycle?: number;
-  creditsBalance?: number;
+type SidebarWallet = {
+  availableBalanceBdt: string;
+  runwayDays: number | null;
+  status: string;
 };
 
 type SetupGuideStep = { key: WorkspaceSetupStepKey; complete: boolean };
@@ -88,9 +86,8 @@ export default function Sidebar({
   // Support clean URLs on app.chatsfly.com (e.g. /overview alongside /dashboard/overview)
   const normalizedPathname = pathname?.startsWith("/dashboard") ? pathname : `/dashboard${pathname || ""}`;
   const searchParams = useSearchParams();
-  const router = useRouter();
   const { activeWorkspace } = useWorkspace();
-  const [usage, setUsage] = useState<SidebarUsage | null>(null);
+  const [wallet, setWallet] = useState<SidebarWallet | null>(null);
   const [setupGuide, setSetupGuide] = useState<SetupGuideData | null>(null);
   const [bizContext, setBizContext] = useState<{
     chatbotId: string | null;
@@ -161,10 +158,28 @@ export default function Sidebar({
   }, [isCrmActive]);
 
   useEffect(() => {
-    fetch("/api/usage")
-      .then((r) => r.json())
-      .then(setUsage)
-      .catch(() => { });
+    fetch("/api/wallet/usage")
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Wallet summary request failed (${response.status})`);
+        const data: unknown = await response.json();
+        if (
+          typeof data !== "object" ||
+          data === null ||
+          !("availableBalanceBdt" in data) ||
+          typeof data.availableBalanceBdt !== "string"
+        ) {
+          throw new Error("Wallet summary response is invalid.");
+        }
+        setWallet({
+          availableBalanceBdt: data.availableBalanceBdt,
+          runwayDays:
+            "runwayDays" in data && typeof data.runwayDays === "number"
+              ? data.runwayDays
+              : null,
+          status: "status" in data && typeof data.status === "string" ? data.status : "active",
+        });
+      })
+      .catch((error: unknown) => console.error("[SIDEBAR_WALLET]", error));
   }, [pathname]);
 
   useEffect(() => {
@@ -321,29 +336,22 @@ export default function Sidebar({
     },
   ];
 
-  // The E-Commerce group is hidden on the free tier, because the tier has no
-  // E-Commerce to show — the plan's own feature list says so, and since ১৫.৩ the
-  // order and courier endpoints refuse writes on that plan. A nav item that
-  // opens onto a 403 is worse than no nav item.
-  //
-  // ⚠️ `!== false`, not `!usage?.ecommerceEnabled`. `usage` is null until the
-  //    fetch in the effect below lands, and treating "not loaded yet" as "not
-  //    entitled" would make a paying merchant watch their own menu disappear
-  //    and come back on every navigation.
-  const showEcommerce = usage?.ecommerceEnabled !== false;
-  const visibleNavGroups = mainNavGroups.filter(
-    (group) => group.id !== "ecom" || !isEcomMode || showEcommerce
-  );
+  const visibleNavGroups = mainNavGroups;
 
   // এজেন্টের নেভিগেশন `bot-nav.ts`-এ — মোবাইলের স্ট্রিপও ওখান থেকেই পড়ে, তাই
   // দুটো কখনো আলাদা হয়ে যেতে পারে না (আর Compare ওখানে নেই, কারণ পেজটা এখন
   // Playground-এর ভেতরে)।
   const botItems = chatbotId ? botNavItems(chatbotId) : [];
 
-  const totalCredits = usage?.includedCreditsTotal ?? 500;
-  const usedCredits = usage?.creditsUsedThisCycle ?? 0;
-  const usagePct = Math.min(100, Math.round((usedCredits / (totalCredits || 1)) * 100));
-  const isBn = i18n.language === "bn";
+  const runwayPct = wallet?.runwayDays
+    ? Math.min(100, Math.round((wallet.runwayDays / 30) * 100))
+    : 0;
+  const walletBalance = new Intl.NumberFormat(i18n.language, {
+    style: "currency",
+    currency: "BDT",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(wallet?.availableBalanceBdt ?? 0));
 
   // Shared renderer for a single nav link (handles collapsed icon-only mode).
   //
@@ -528,83 +536,43 @@ export default function Sidebar({
         )}
       </nav>
 
-      {/* Messages / Credit Usage Card */}
+      {/* Wallet balance summary */}
       {variant === "main" && (
         <AnimatePresence mode="wait">
           {!effectiveCollapsed ? (
             <motion.div
-              key="expanded-usage"
+              key="expanded-wallet"
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 10 }}
               className="p-3 mt-auto"
             >
-              <div className="rounded-2xl border border-border bg-gradient-to-br from-secondary/60 to-card p-3.5 relative overflow-hidden" data-testid="usage-card">
-                {usage?.plan && usage.plan !== "starter" && (
-                  <div className="absolute top-0 right-0 w-24 h-24 bg-primary/20 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none" />
-                )}
-
-                <div className="flex items-center justify-between mb-2 relative z-10">
-                  <span className="text-xs font-semibold flex items-center gap-1.5">
-                    <CreditCard className="w-3.5 h-3.5 text-primary" />
-                    {isBn ? "ক্রেডিট" : "Credits"}
+              <div className="rounded-2xl border border-border bg-gradient-to-br from-secondary/60 to-card p-3.5 relative overflow-hidden" data-testid="wallet-card">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                    <Wallet className="h-3.5 w-3.5 text-primary" />
+                    {t("sidebar.wallet", "Wallet")}
                   </span>
-
-                  {!usage?.plan || usage?.plan === "starter" ? (
-                    <span className="text-[9px] uppercase tracking-wider font-semibold text-muted-foreground bg-muted px-2 py-0.5 rounded-full border border-border/50">
-                      Starter
-                    </span>
-                  ) : (
-                    <span className="text-[9px] uppercase tracking-wider font-bold text-white bg-brand-gradient px-2 py-0.5 rounded-full shadow-xs flex items-center gap-1">
-                      <Rocket className="w-2.5 h-2.5" />
-                      {usage.plan}
+                  {wallet?.status === "suspended" && (
+                    <span className="rounded-full border border-warning/30 bg-warning/10 px-2 py-0.5 text-[9px] font-semibold text-warning">
+                      {t("sidebar.walletSuspended", "Suspended")}
                     </span>
                   )}
                 </div>
-
-                <div className="flex items-center justify-between mb-1 relative z-10">
-                  <span className="text-[11px] font-medium text-muted-foreground">{isBn ? "ব্যবহার" : "Used"}</span>
-                  <span className="text-[11px] font-mono text-muted-foreground">
-                    {usedCredits}/{totalCredits === Infinity ? "∞" : totalCredits}
-                  </span>
-                </div>
-
-                <div className="h-1.5 bg-muted rounded-full overflow-hidden mb-2.5 relative z-10">
-                  <motion.div
-                    className={`h-full rounded-full ${usagePct >= 90 ? "bg-destructive" : "bg-brand-gradient"}`}
-                    initial={{ width: 0 }}
-                    animate={{ width: `${usagePct}%` }}
-                    transition={{ duration: 0.8 }}
-                  />
-                </div>
-
-                <Button
-                  size="sm"
-                  variant={usage?.plan === "starter" ? "default" : "outline"}
-                  className={`w-full text-xs h-7 relative z-10 ${usage?.plan === "starter"
-                    ? "bg-brand-gradient hover:opacity-90 text-white border-none"
-                    : "border-primary/20 hover:bg-primary/5"
-                    }`}
-                  onClick={() => router.push("/dashboard/payment")}
-                  data-testid="upgrade-plan-btn"
-                >
-                  {usage?.plan === "starter" ? (
-                    <>
-                      <Rocket className="w-3 h-3 mr-1" />
-                      {isBn ? "প্ল্যান আপগ্রেড" : "Upgrade Plan"}
-                    </>
-                  ) : (
-                    <>
-                      <CreditCard className="w-3 h-3 mr-1 text-primary" />
-                      {isBn ? "সাবস্ক্রিপশন" : "Manage Billing"}
-                    </>
-                  )}
+                <p className="mt-2 text-lg font-bold text-foreground">{walletBalance}</p>
+                <p className="text-[11px] text-muted-foreground">
+                  {wallet?.runwayDays == null
+                    ? t("sidebar.runwayUnknown", "Usage runway unavailable")
+                    : t("sidebar.walletRunway", { days: wallet.runwayDays })}
+                </p>
+                <Button asChild size="sm" variant="outline" className="mt-3 h-8 w-full text-xs">
+                  <Link href="/dashboard/payment">{t("sidebar.topUpWallet", "Top up Wallet")}</Link>
                 </Button>
               </div>
             </motion.div>
           ) : (
             <motion.div
-              key="collapsed-usage"
+              key="collapsed-wallet"
               initial={{ opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.8 }}
@@ -612,7 +580,7 @@ export default function Sidebar({
             >
               <Link
                 href="/dashboard/payment"
-                title={usage?.plan ? `${usage.plan} Plan: ${usedCredits}/${totalCredits} credits used` : `Starter: ${usedCredits}/${totalCredits}`}
+                title={t("sidebar.walletAvailable", { amount: walletBalance })}
                 className="relative group transition-transform hover:scale-110 active:scale-95"
               >
                 <div className="w-10 h-10 rounded-full flex items-center justify-center bg-card border border-border shadow-xs">
@@ -622,22 +590,18 @@ export default function Sidebar({
                       cx="18"
                       cy="18"
                       r="14"
-                      className={`${usagePct >= 90 ? "text-destructive" : "text-primary"}`}
+                      className={`${(wallet?.runwayDays ?? 30) <= 5 ? "text-destructive" : "text-primary"}`}
                       strokeWidth="2.5"
                       fill="transparent"
                       stroke="currentColor"
                       strokeLinecap="round"
                       initial={{ strokeDasharray: "0 100" }}
-                      animate={{ strokeDasharray: `${usagePct} 100` }}
+                      animate={{ strokeDasharray: `${runwayPct} 100` }}
                       transition={{ duration: 1, ease: "easeOut" }}
                       pathLength="100"
                     />
                   </svg>
-                  {usage?.plan && usage.plan !== "starter" ? (
-                    <Rocket className="w-3.5 h-3.5 text-primary relative z-10" />
-                  ) : (
-                    <CreditCard className={`w-3.5 h-3.5 relative z-10 ${usagePct >= 90 ? "text-destructive" : "text-muted-foreground"}`} />
-                  )}
+                  <Wallet className="relative z-10 h-3.5 w-3.5 text-primary" />
                 </div>
               </Link>
             </motion.div>

@@ -3,10 +3,10 @@
     "eyebrow": "AI Customer Support, on every channel",
     "title": "Build AI Agents that actually answer.",
     "subtitle": "Train an AI agent on your data and deploy it to Facebook, WhatsApp, Instagram, your website and more — in minutes, not months.",
-    "cta": "Start free — no card",
+    "cta": "Create your account",
     "secondary": "Watch Demo",
     "bookDemo": "Book a Live Demo",
-    "trialBadge": "3-Day Free Trial Included"
+    "billingBadge": "BDT Wallet · Pay as you go"
   },
   "demo": {
     "badge": "Live AI Sales Demo",
@@ -71,18 +71,24 @@
     }
   },
   "pricing": {
-    "badge": "Simple Pricing",
-    "title": "Flexible Plans for Every Business",
-    "subtitle": "Start with our 3-day free trial. Upgrade or cancel anytime.",
-    "viewAll": "See all plans & full feature matrix"
+    "badge": "Pay as you go",
+    "title": "Pricing that follows your usage",
+    "subtitle": "Add funds to your BDT Wallet and pay only for the AI usage you need. No plans or recurring subscriptions.",
+    "walletTitle": "Top up your Wallet",
+    "walletDescription": "Add funds whenever you need them and keep control of your spending.",
+    "minimumTopUp": "Minimum top-up",
+    "transparentTitle": "Clear usage charges",
+    "transparentDescription": "See your Wallet balance, AI usage spend, and transaction history in BDT.",
+    "usageBilling": "Usage charges are calculated per AI task and shown in BDT.",
+    "viewAll": "See PAYG pricing"
   },
   "faq": {
     "badge": "Got Questions?",
     "title": "Frequently Asked Questions",
     "subtitle": "Find answers to common questions about training, pricing, and deployment.",
     "q1": {
-      "q": "How does the 3-Day Free Trial work?",
-      "a": "You get full access to build and test your AI Agent for 3 days without entering a credit card. Upgrade whenever you are ready."
+      "q": "How does pay-as-you-go billing work?",
+      "a": "Add funds to your BDT Wallet and AI usage charges are deducted from your balance. You can review your usage and transactions in the dashboard."
     },
     "q2": {
       "q": "How do I train the AI Sales Agent on my products?",
@@ -113,5 +119,9 @@
     "success": "Demo Booking Received!",
     "successDesc": "Our team will reach out to confirm your live demo session shortly.",
     "close": "Close"
+  },
+  "finalCta": {
+    "subtitle": "Start with a BDT Wallet and pay only for the AI usage you need.",
+    "button": "Create your account"
   }
 }

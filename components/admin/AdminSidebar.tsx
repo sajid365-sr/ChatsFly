@@ -7,7 +7,6 @@ import { motion } from "framer-motion";
 import {
   Activity,
   ArrowLeft,
-  BadgePercent,
   Bot,
   BrainCircuit,
   Building2,
@@ -19,7 +18,6 @@ import {
   MessageSquareWarning,
   Palette,
   Plug,
-  Share2,
   Shield,
   Users,
 } from "lucide-react";
@@ -56,19 +54,11 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/admin/workspaces", icon: Building2, labelKey: "sidebar.workspaces", fallback: "Workspaces" },
       { href: "/admin/users", icon: Users, labelKey: "sidebar.users", fallback: "Users" },
       { href: "/admin/bots", icon: Bot, labelKey: "sidebar.bots", fallback: "Bot Governance" },
-      { href: "/admin/ai-settings", icon: BrainCircuit, labelKey: "sidebar.aiSettings", fallback: "AI & Credit Rules" },
-      // Placed directly after AI & Credit Rules on purpose: that screen decides
-      // what a credit costs us, this one decides what a credit costs the
-      // merchant. Pricing a plan without the other number is pricing on a guess.
-      { href: "/admin/pricing", icon: BadgePercent, labelKey: "sidebar.pricing", fallback: "Pricing & Discounts" },
-      // Placed next to AI & Credit Rules on purpose: the rules screen sets the
-      // price of a call, this one shows what the calls actually cost. Reading
-      // either without the other is how a rate gets set on a guess.
+      { href: "/admin/ai-settings", icon: BrainCircuit, labelKey: "sidebar.aiSettings", fallback: "AI Model Settings" },
       { href: "/admin/observability", icon: Gauge, labelKey: "sidebar.observability", fallback: "AI Observability" },
       { href: "/admin/system", icon: Activity, labelKey: "sidebar.systemHealth", fallback: "System Health" },
       { href: "/admin/platforms", icon: Plug, labelKey: "sidebar.platforms", fallback: "Platforms" },
       { href: "/admin/branding", icon: Palette, labelKey: "sidebar.branding", fallback: "Branding & Appearance" },
-      { href: "/admin/referrals", icon: Share2, labelKey: "sidebar.referrals", fallback: "Referrals" },
       { href: "/admin/billing", icon: CreditCard, labelKey: "sidebar.billing", fallback: "Billing & Transactions" },
     ],
   },

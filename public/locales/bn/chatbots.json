@@ -1,11 +1,8 @@
 {
   "title": "AI Agents",
   "newChatbot": "New AI Agent",
-  "planLimitsTitle": "Plan Limits & Usage",
-  "planLimitsDesc": "আপনি বর্তমানে <0>{{plan}}</0> প্ল্যানে আছেন। আপনি সর্বোচ্চ <1>{{botsLimit}}</1>টি AI Agent তৈরি করতে পারবেন এবং প্রতি AI Agent-এ <2>{{integrationsLimit}}</2>টি Integration যুক্ত করতে পারবেন।",
   "chatbots": "AI Agents",
   "integrations": "Integrations",
-  "limitReachedTooltip": "আপনার প্ল্যানের জন্য নির্ধারিত {{limit}}টি AI Agent এর লিমিট শেষ হয়ে গেছে।",
   "table": {
     "botName": "Bot Name",
     "lastModified": "Last Modified",
@@ -219,8 +216,8 @@
     "name_placeholder": "যেমন: Trendirect Support",
     "name_required": "অনুগ্রহ করে একটি নাম লিখুন।",
     "quota": "{{limit}}টির মধ্যে {{used}}টি Agent ব্যবহৃত",
-    "quota_unlimited": "{{used}}টি Agent তৈরি হয়েছে · Unlimited",
-    "limit_reached": "আপনার প্ল্যানের Agent লিমিট শেষ হয়ে গেছে।",
+    "quota_unlimited": "AI Agent তৈরিতে কোনো লিমিট নেই · AI usage Wallet থেকে বিল হবে।",
+    "limit_reached": "এই মুহূর্তে AI Agent তৈরি করা যাচ্ছে না।",
     "btn_create": "তৈরি করুন",
     "btn_creating": "তৈরি হচ্ছে…",
     "btn_cancel": "বাতিল",

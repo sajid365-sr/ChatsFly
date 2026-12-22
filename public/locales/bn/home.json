@@ -3,10 +3,10 @@
     "eyebrow": "প্রতিটি চ্যানেলে AI Customer Support",
     "title": "এমন AI Agent তৈরি করুন, যা সত্যিই কাজে লাগে।",
     "subtitle": "আপনার ডেটা দিয়ে AI Agent ট্রেইন করুন এবং Facebook, WhatsApp, Instagram, ওয়েবসাইটে কয়েক মিনিটেই ডিপ্লয় করুন।",
-    "cta": "ফ্রি শুরু — কার্ড লাগবে না",
+    "cta": "অ্যাকাউন্ট তৈরি করুন",
     "secondary": "Watch Demo",
     "bookDemo": "Book a Live Demo",
-    "trialBadge": "৩ দিনের Free Trial অন্তর্ভুক্ত"
+    "billingBadge": "BDT Wallet · Pay as you go"
   },
   "demo": {
     "badge": "লাইভ AI Sales Demo",
@@ -71,18 +71,24 @@
     }
   },
   "pricing": {
-    "badge": "সহজ প্রাইসিং",
-    "title": "প্রতিটি ব্যবসার জন্য ফ্লেক্সিবল প্ল্যান",
-    "subtitle": "আমাদের ৩ দিনের Free Trial দিয়ে শুরু করুন। যেকোনো সময় আপগ্রেড বা বাতিল করুন।",
-    "viewAll": "সব প্ল্যান ও ফিচার দেখুন →"
+    "badge": "Pay as you go",
+    "title": "আপনার ব্যবহার অনুযায়ী প্রাইসিং",
+    "subtitle": "BDT Wallet-এ টাকা যোগ করুন এবং যতটুকু AI ব্যবহার করবেন শুধু তার জন্যই পেমেন্ট করুন। কোনো Plan বা নিয়মিত Subscription নেই।",
+    "walletTitle": "Wallet Top-up করুন",
+    "walletDescription": "প্রয়োজনমতো Wallet-এ টাকা যোগ করুন এবং খরচ নিজের নিয়ন্ত্রণে রাখুন।",
+    "minimumTopUp": "সর্বনিম্ন Top-up",
+    "transparentTitle": "ব্যবহারের চার্জ স্পষ্টভাবে দেখুন",
+    "transparentDescription": "Dashboard-এ BDT-তে Wallet balance, AI usage-এর খরচ এবং transaction history দেখুন।",
+    "usageBilling": "প্রতিটি AI task অনুযায়ী usage charge হিসাব হবে এবং BDT-তে দেখানো হবে।",
+    "viewAll": "PAYG প্রাইসিং দেখুন"
   },
   "faq": {
     "badge": "প্রশ্ন আছে?",
     "title": "সাধারণ জিজ্ঞাসাসমূহ (FAQ)",
     "subtitle": "ট্রেনিং, প্রাইসিং এবং ডিপ্লয়মেন্ট সম্পর্কে সাধারণ প্রশ্নের উত্তর খুঁজে নিন।",
     "q1": {
-      "q": "৩ দিনের Free Trial কীভাবে কাজ করে?",
-      "a": "কোনো ক্রেডিট কার্ড ছাড়াই ৩ দিন সম্পূর্ণ বিনামূল্যে আপনার AI Agent তৈরি ও পরীক্ষা করতে পারবেন।"
+      "q": "Pay-as-you-go billing কীভাবে কাজ করে?",
+      "a": "BDT Wallet-এ টাকা যোগ করুন, এরপর AI ব্যবহারের চার্জ আপনার balance থেকে কাটা হবে। Dashboard-এ usage ও transaction history দেখতে পারবেন।"
     },
     "q2": {
       "q": "আমার প্রোডাক্টের ওপর AI Sales Agent কীভাবে ট্রেইন করব?",
@@ -113,5 +119,9 @@
     "success": "Demo Booking সম্পন্ন হয়েছে!",
     "successDesc": "আমাদের টিম খুব শীঘ্রই আপনার সাথে যোগাযোগ করে ডেমো কনফার্ম করবে।",
     "close": "বন্ধ করুন"
+  },
+  "finalCta": {
+    "subtitle": "BDT Wallet দিয়ে শুরু করুন এবং যতটুকু AI ব্যবহার করবেন শুধু তার জন্যই পেমেন্ট করুন।",
+    "button": "অ্যাকাউন্ট তৈরি করুন"
   }
 }

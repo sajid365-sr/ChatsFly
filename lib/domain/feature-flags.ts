@@ -7,7 +7,7 @@ import type { AppEnv } from "@/lib/core/env";
  *    `server-only` (it reads the DB). The admin panel and API routes need the
  *    same key list and shape without dragging server code into the browser.
  */
-export const FEATURE_FLAG_KEYS = ["internal_ai_models"] as const;
+export const FEATURE_FLAG_KEYS = ["internal_ai_models", "payg_wallet_billing"] as const;
 
 export type FeatureFlagKey = (typeof FEATURE_FLAG_KEYS)[number];
 
@@ -21,6 +21,7 @@ export type FeatureFlagKey = (typeof FEATURE_FLAG_KEYS)[number];
  */
 export const FEATURE_FLAG_DEFAULTS: Record<FeatureFlagKey, boolean> = {
   internal_ai_models: true,
+  payg_wallet_billing: false,
 };
 
 export interface FeatureFlagConfig {

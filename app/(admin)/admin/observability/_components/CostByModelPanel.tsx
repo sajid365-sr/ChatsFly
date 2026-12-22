@@ -22,7 +22,7 @@ export function CostByModelPanel({ report }: { report: ObservabilityReport }) {
     label: row.modelName,
     hint: t("byModel.hint", "{{calls}} calls · ৳{{perCall}} avg per call", {
       calls: row.calls.toLocaleString(),
-      perCall: (row.avgCostPerCallUsd * report.revenue.usdToBdtRate).toFixed(2),
+      perCall: (row.avgCostPerCallUsd * report.currency.usdToBdtRate).toFixed(2),
     }),
     value: `৳${row.costBdt.toLocaleString()}`,
     magnitude: row.costBdt,

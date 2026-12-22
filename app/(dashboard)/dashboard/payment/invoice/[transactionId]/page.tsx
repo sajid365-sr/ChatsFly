@@ -203,10 +203,7 @@ export default function InvoicePage() {
           <p className="rounded-2xl border border-border/60 bg-muted/40 px-4 py-3 text-center text-sm text-muted-foreground">
             {invoice.paymentStatus === "paid"
               ? t("invoice.alreadyPaid")
-              : /* non-BDT invoice-এ কোনো gateway নেই — admin offline নিষ্পত্তি করেন */
-                invoice.currency !== "bdt" && invoice.paymentStatus === "pending"
-                ? t("invoice.offlineOnly")
-                : t("invoice.notPayable")}
+              : t("invoice.notPayable")}
           </p>
         )}
 

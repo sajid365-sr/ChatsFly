@@ -11,25 +11,20 @@ import { useTranslation } from "react-i18next";
 function SuccessContent() {
   const { fetchNotifications } = useNotifications();
   const params = useSearchParams();
-  const invoiceId = params.get("invoice_id");
   const tranId = params.get("tran_id") || params.get("transaction_id");
-  const gateway = params.get("gateway");
-  const referenceId = tranId || invoiceId;
-  const [plan, setPlan] = useState("");
-  const [status, setStatus] = useState("checking");
+  const referenceId = tranId;
+  const [walletBalance, setWalletBalance] = useState<string | null>(null);
+  const [status, setStatus] = useState(referenceId ? "checking" : "error");
   const router = useRouter();
   const attempts = useRef(0);
-  const { t } = useTranslation("payment");
+  const { t, i18n } = useTranslation("payment");
 
   useEffect(() => {
     let stopped = false;
 
     // referenceId ছাড়া verify করার কিছু নেই —
     // ২০ বার বৃথা poll না করে সাথে সাথেই ব্যর্থ দেখানো হয়।
-    if (!referenceId) {
-      setStatus("error");
-      return;
-    }
+    if (!referenceId) return;
 
     const poll = async () => {
       if (stopped || attempts.current >= 20) {
@@ -38,18 +33,19 @@ function SuccessContent() {
       }
       attempts.current += 1;
       try {
-        const r = await fetch("/api/payments/verify", {
+        const r = await fetch("/api/payments/eps/verify", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            id: referenceId,
-            gateway: gateway || undefined,
-          }),
+          body: JSON.stringify({ tran_id: referenceId }),
         });
         const data = await r.json();
 
         if (data.payment_status === "paid") {
-          setPlan(typeof data.plan === "string" ? data.plan : "");
+          setWalletBalance(
+            typeof data.wallet_balance_bdt === "string"
+              ? data.wallet_balance_bdt
+              : null
+          );
           setStatus("paid");
           fetchNotifications(); // Instant refresh
           router.refresh();
@@ -69,7 +65,7 @@ function SuccessContent() {
     };
     poll();
     return () => { stopped = true; };
-  }, [referenceId, gateway, router, fetchNotifications]);
+  }, [referenceId, router, fetchNotifications]);
 
   return (
     <motion.div 
@@ -108,13 +104,21 @@ function SuccessContent() {
             
             <div className="space-y-2">
               <h2 className="text-4xl font-black tracking-tight bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text">
-                {t("success.welcome", "Welcome to")}{" "}
-                {plan ? <span className="text-primary capitalize">{plan}</span> : null}
+                {t("success.walletFunded", "Wallet funded")}
                 <Sparkles className="w-8 h-8 inline-block ml-2 text-primary animate-bounce" />
               </h2>
               <p className="text-lg text-muted-foreground font-medium">
-                {t("success.confirmed", "Payment confirmed. Your account is now upgraded.")}
+                {t("success.confirmed", "Payment confirmed. Your Wallet has been credited.")}
               </p>
+              {walletBalance && (
+                <p className="text-sm text-muted-foreground">
+                  {t("success.walletBalance", "Available balance")}: ৳
+                  {Number(walletBalance).toLocaleString(i18n.language, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </p>
+              )}
             </div>
 
             <div className="pt-6 flex flex-col gap-3 max-w-[280px] mx-auto">
@@ -156,7 +160,7 @@ function SuccessContent() {
                 className="rounded-xl h-11 border-border/60 hover:bg-muted"
                 onClick={() => router.push("/dashboard/payment")}
               >
-                {t("success.btnReturn", "Return to Pricing")}
+                {t("success.btnReturn", "Return to Wallet")}
               </Button>
             </div>
           </div>

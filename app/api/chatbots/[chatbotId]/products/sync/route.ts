@@ -3,17 +3,10 @@ import { auth } from "@clerk/nextjs/server";
 
 import { db } from "@/lib/core/db";
 import { getOwnedChatbot } from "@/lib/domain/chatbot-access";
-import { getActionCredits } from "@/lib/ai/credit-resolver";
 import { fetchFacebookPagePosts } from "@/lib/services/facebook";
 import { extractProductsFromPosts } from "@/lib/ai/product-extract";
 
 const FB_PLATFORMS = ["facebook", "n8n_facebook"];
-
-/**
- * Product Auto-Sync-এর ফি — `credit-resolver.ts` থেকে।
- * ⚠️ সংখ্যাটা এখানে লিখবেন না; ওখানে বদলালেই সব জায়গায় প্রযোজ্য হবে।
- */
-const PRODUCT_SYNC_FEE = getActionCredits("product_sync");
 
 /**
  * POST /api/chatbots/[chatbotId]/products/sync
@@ -22,7 +15,7 @@ const PRODUCT_SYNC_FEE = getActionCredits("product_sync");
  * draft product entries. Does NOT save them yet — caller reviews first.
  *
  * Body: { limit?: number; since?: string }
- * Response: { products: ExtractedProduct[]; meta: { postsFetched, productsFound, creditsSpent } }
+ * Response: { products: ExtractedProduct[]; meta: { postsFetched, productsFound } }
  */
 export async function POST(
   req: Request,
@@ -49,26 +42,6 @@ export async function POST(
     };
     const limit = Math.min(Math.max(1, Math.floor(Number(body.limit) || 20)), 50);
     const since = typeof body.since === "string" ? body.since : undefined;
-
-    // Credit check
-    const user = await db.user.findUnique({
-      where: { userId },
-      select: { creditsBalance: true },
-    });
-    if (!user) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
-    }
-    if (user.creditsBalance < PRODUCT_SYNC_FEE) {
-      return NextResponse.json(
-        {
-          error: "Insufficient credits. Please top up or upgrade your plan.",
-          code: "INSUFFICIENT_CREDITS",
-          credits_required: PRODUCT_SYNC_FEE,
-          credits_balance: user.creditsBalance,
-        },
-        { status: 402 }
-      );
-    }
 
     // Find Facebook integration for this chatbot
     const integration = await db.integration.findFirst({
@@ -115,7 +88,7 @@ export async function POST(
       return NextResponse.json({
         products: [],
         warning: "no_posts",
-        meta: { postsFetched: 0, productsFound: 0, creditsSpent: 0 },
+        meta: { postsFetched: 0, productsFound: 0 },
       });
     }
 
@@ -130,41 +103,15 @@ export async function POST(
       return NextResponse.json({
         products: [],
         warning: "no_products_found",
-        meta: { postsFetched, productsFound: 0, creditsSpent: 0 },
+        meta: { postsFetched, productsFound: 0 },
       });
     }
-
-    // Deduct credits + log transaction
-    await db.$transaction([
-      db.user.update({
-        where: { userId },
-        data: {
-          creditsBalance: { decrement: PRODUCT_SYNC_FEE },
-          creditsUsedThisCycle: { increment: PRODUCT_SYNC_FEE },
-        },
-      }),
-      db.creditTransaction.create({
-        data: {
-          userId,
-          chatbotId,
-          action_type: "product_sync",
-          model_tier: null,
-          credits_spent: PRODUCT_SYNC_FEE,
-          metadata: {
-            postsFetched,
-            productsFound: products.length,
-            pageId,
-          },
-        },
-      }),
-    ]);
 
     return NextResponse.json({
       products,
       meta: {
         postsFetched,
         productsFound: products.length,
-        creditsSpent: PRODUCT_SYNC_FEE,
       },
     });
   } catch (error) {

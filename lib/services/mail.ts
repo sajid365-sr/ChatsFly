@@ -275,6 +275,113 @@ export const MailTemplates = {
       `,
     }),
 
+  walletTopUpReceipt: (args: {
+    name: string;
+    amountBdt: string;
+    reference: string;
+    language: "bn" | "en";
+  }) => {
+    const bengali = args.language === "bn";
+    return layout({
+      title: bengali ? "Wallet top-up সফল হয়েছে" : "Wallet top-up successful",
+      body: `
+        <p>${bengali ? "হ্যালো" : "Hello"} ${escapeHtml(args.name || "there")},</p>
+        <p>${
+          bengali
+            ? "আপনার ChatsFly Wallet-এ payment যোগ করা হয়েছে।"
+            : "Your payment has been added to your ChatsFly Wallet."
+        }</p>
+        ${infoBox([
+          [bengali ? "জমার পরিমাণ" : "Amount added", `BDT ${escapeHtml(args.amountBdt)}`],
+          [bengali ? "Transaction reference" : "Transaction reference", escapeHtml(args.reference)],
+          [bengali ? "অবস্থা" : "Status", bengali ? "সফল" : "Completed"],
+        ])}
+        ${button(
+          bengali ? "Wallet দেখুন" : "View Wallet",
+          appUrl("/dashboard/payment/history"),
+        )}
+      `,
+    });
+  },
+
+  walletLowBalance: (args: {
+    name: string;
+    balanceBdt: string;
+    language: "bn" | "en";
+    topUpUrl: string;
+  }) => {
+    const bengali = args.language === "bn";
+    return layout({
+      title: bengali ? "আপনার Wallet balance কম" : "Your Wallet balance is low",
+      titleColor: BRAND.warning,
+      body: `
+        <p>${bengali ? "হ্যালো" : "Hello"} ${escapeHtml(args.name || "there")},</p>
+        <p>${
+          bengali
+            ? "সাম্প্রতিক AI usage অনুযায়ী আপনার Wallet balance প্রায় পাঁচ দিন বা তার কম চলতে পারে।"
+            : "Based on recent AI usage, your available Wallet balance may last five days or less."
+        }</p>
+        ${infoBox(
+          [[bengali ? "Available balance" : "Available balance", `BDT ${escapeHtml(args.balanceBdt)}`]],
+          "warning",
+        )}
+        ${button(
+          bengali ? "Wallet top-up করুন" : "Top up Wallet",
+          args.topUpUrl,
+          BRAND.warning,
+        )}
+      `,
+      footnote: bengali
+        ? "আপনার notification settings থেকে Wallet low-balance alert বন্ধ করতে পারেন।"
+        : "You can turn off Wallet low-balance alerts in your notification settings.",
+    });
+  },
+
+  walletRefundUpdate: (args: {
+    name: string;
+    amountBdt: string;
+    status: "approved" | "rejected" | "processing" | "completed" | "failed";
+    adminNote?: string | null;
+    language: "bn" | "en";
+  }) => {
+    const bengali = args.language === "bn";
+    const copy = bengali
+      ? {
+          approved: ["Refund অনুমোদিত", "আপনার Refund request অনুমোদিত হয়েছে এবং প্রক্রিয়াধীন।"],
+          rejected: ["Refund অনুরোধ প্রত্যাখ্যাত", "আপনার Refund অনুরোধটি পর্যালোচনা করে প্রত্যাখ্যান করা হয়েছে।"],
+          processing: ["Refund প্রক্রিয়াধীন", "আপনার Refund এখন প্রক্রিয়া করা হচ্ছে।"],
+          completed: ["Refund সম্পন্ন", "আপনার Refund সম্পন্ন হয়েছে।"],
+          failed: ["Refund সম্পন্ন হয়নি", "Refund সম্পন্ন করা যায়নি; Wallet balance পুনরায় যোগ করা হয়েছে।"],
+        }[args.status]
+      : {
+          approved: ["Refund approved", "Your refund request was approved and is being processed."],
+          rejected: ["Refund request declined", "After reviewing your request, we could not approve the refund."],
+          processing: ["Refund processing", "Your refund is now being processed."],
+          completed: ["Refund completed", "Your refund has been completed."],
+          failed: ["Refund could not be completed", "The refund could not be completed; the reserved amount was returned to your Wallet."],
+        }[args.status];
+
+    return layout({
+      title: copy[0],
+      titleColor: args.status === "rejected" || args.status === "failed" ? BRAND.danger : BRAND.success,
+      body: `
+        <p>${bengali ? "হ্যালো" : "Hello"} ${escapeHtml(args.name || "there")},</p>
+        <p>${copy[1]}</p>
+        ${infoBox([
+          [bengali ? "পরিমাণ" : "Amount", `BDT ${escapeHtml(args.amountBdt)}`],
+          [bengali ? "অবস্থা" : "Status", escapeHtml(args.status)],
+          ...(args.adminNote
+            ? [[bengali ? "Admin note" : "Admin note", escapeHtml(args.adminNote)] as [string, string]]
+            : []),
+        ])}
+        ${button(
+          bengali ? "Refund history দেখুন" : "View refund history",
+          appUrl("/dashboard/payment/history"),
+        )}
+      `,
+    });
+  },
+
   /**
    * 50% / 80% / 90% / 100% credit usage alert।
    *

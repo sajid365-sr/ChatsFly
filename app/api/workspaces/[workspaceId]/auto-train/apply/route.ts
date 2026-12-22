@@ -72,30 +72,40 @@ export async function POST(request: Request, { params }: { params: Promise<{ wor
     return NextResponse.json({ error: "Select at least one valid suggestion to apply." }, { status: 400 });
   }
 
-  const run = await db.creditTransaction.findFirst({
+  const run = await db.conversationLearningRun.findFirst({
     where: {
+      id: body.runId,
       userId,
-      action_type: "auto_train",
-      metadata: { path: ["runId"], equals: body.runId },
+      workspaceId,
+      status: "completed",
     },
-    select: { id: true, metadata: true },
+    select: {
+      id: true,
+      sources: true,
+      details: true,
+      detailsExpiresAt: true,
+      applyStatus: true,
+    },
   });
-  if (!run || !run.metadata || typeof run.metadata !== "object" || Array.isArray(run.metadata)) {
+  if (!run || !run.details || typeof run.details !== "object" || Array.isArray(run.details)) {
     return NextResponse.json({ error: "Learning run was not found or has expired." }, { status: 404 });
   }
-  const metadata = run.metadata as Record<string, unknown>;
-  if (metadata.workspaceId !== workspaceId || metadata.status !== "ready") {
+  if (run.detailsExpiresAt && run.detailsExpiresAt <= new Date()) {
+    return NextResponse.json({ error: "Learning run was not found or has expired." }, { status: 404 });
+  }
+  if (run.applyStatus !== "not_applied") {
     return NextResponse.json({ error: "This learning run cannot be applied again." }, { status: 409 });
   }
-  const sources = Array.isArray(metadata.sources)
-    ? metadata.sources.filter((source): source is { agentId: string; agentName: string; platform: string } =>
+  const details = run.details as Record<string, unknown>;
+  const sources = Array.isArray(run.sources)
+    ? run.sources.filter((source): source is { agentId: string; agentName: string; platform: string } =>
       !!source && typeof source === "object"
       && typeof (source as Record<string, unknown>).agentId === "string"
       && typeof (source as Record<string, unknown>).agentName === "string"
       && typeof (source as Record<string, unknown>).platform === "string")
     : [];
-  const evidenceProofs = Array.isArray(metadata.evidenceProofs)
-    ? metadata.evidenceProofs.filter((proof): proof is { hash: string; platform: string; label: string; agentName?: string } =>
+  const evidenceProofs = Array.isArray(details.evidenceProofs)
+    ? details.evidenceProofs.filter((proof): proof is { hash: string; platform: string; label: string; agentName?: string } =>
       !!proof && typeof proof === "object"
       && typeof (proof as Record<string, unknown>).hash === "string"
       && typeof (proof as Record<string, unknown>).platform === "string"
@@ -114,13 +124,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ wor
     return NextResponse.json({ error: "A suggestion's conversation evidence does not match this learning run." }, { status: 400 });
   }
 
-  const claimed = await db.creditTransaction.updateMany({
+  const claimed = await db.conversationLearningRun.updateMany({
     where: {
       id: run.id,
       userId,
-      metadata: { path: ["status"], equals: "ready" },
+      workspaceId,
+      status: "completed",
+      applyStatus: "not_applied",
     },
-    data: { metadata: { ...metadata, status: "applying" } },
+    data: { applyStatus: "applying" },
   });
   if (claimed.count !== 1) {
     return NextResponse.json({ error: "This learning run is already being applied or has been used." }, { status: 409 });
@@ -193,31 +205,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ wor
 
   const status = failed === 0 ? "applied" : added.answers + added.content > 0 ? "partial" : "failed";
   const appliedAt = new Date();
-  await db.$transaction([
-    db.creditTransaction.update({
-      where: { id: run.id },
-      data: {
-        metadata: {
-          ...metadata,
-          status,
-          appliedAt: appliedAt.toISOString(),
-          appliedCounts: added,
-          failedItems: failed,
-        },
-      },
-    }),
-    db.conversationLearningRun.updateMany({
-      where: { id: runId, workspaceId },
-      data: {
-        approvedAnswerCount: added.answers,
-        approvedContentCount: added.content,
-        failedItems: failed,
-        applyStatus: status,
-        savedItems,
-        appliedAt,
-      },
-    }),
-  ]);
+  await db.conversationLearningRun.update({
+    where: { id: runId },
+    data: {
+      approvedAnswerCount: added.answers,
+      approvedContentCount: added.content,
+      failedItems: failed,
+      applyStatus: status,
+      savedItems,
+      appliedAt,
+    },
+  });
 
   return NextResponse.json({ added, failed, status }, { status: failed > 0 ? 207 : 200 });
 }

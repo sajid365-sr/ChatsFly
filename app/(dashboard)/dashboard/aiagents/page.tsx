@@ -131,22 +131,7 @@ export default function ChatbotList() {
     }
   };
 
-  // ─── Plan quota ────────────────────────────────────────────────────────────
-  // `includedChatbots` is the plan's cap, and Enterprise is unlimited — but
-  // `Infinity` does not survive JSON, so it arrives as `null`. Comparing
-  // `bots.length >= null` collapses to `>= 0` and would lock an unlimited plan
-  // out of creating anything, so an absent cap is treated as "no cap".
-  const chatbotLimit: number | null =
-    typeof usage?.includedChatbots === "number" && Number.isFinite(usage.includedChatbots)
-      ? usage.includedChatbots
-      : null;
-
-  // Counted the same way the server's `canCreateChatbot` counts: every chatbot
-  // the user owns, not just the ones visible in the active workspace. Showing
-  // the narrower number here would let the UI offer a create that the API then
-  // rejects with a 403.
   const usedChatbots: number = usage?.chatbots_total ?? bots.length;
-  const isLimitReached = chatbotLimit !== null && usedChatbots >= chatbotLimit;
 
   const showNoResults =
     !loading && bots.length > 0 && filteredBots.length === 0;
@@ -154,8 +139,8 @@ export default function ChatbotList() {
   return (
     <div className="space-y-4">
       <ChatbotsHeader
-        isLimitReached={isLimitReached}
-        limit={chatbotLimit ?? 0}
+        isLimitReached={false}
+        limit={0}
         onCreate={() => setCreateOpen(true)}
       />
 
@@ -163,7 +148,6 @@ export default function ChatbotList() {
         open={createOpen}
         onOpenChange={setCreateOpen}
         used={usedChatbots}
-        limit={chatbotLimit}
       />
 
       {/* Summary Metrics — shown when bots exist or limit info is available */}

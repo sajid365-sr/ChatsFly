@@ -46,6 +46,8 @@ export type QuotaAnswerReason =
   | QuotaBlockReason
   | "ai_blocked"
   | "practice_mode"
+  | "wallet_gateway_required"
+  | "wallet_billing_disabled"
   /** Neither a `chatbotId` nor a `userId` was supplied, so there is no balance to read. */
   | "no_target"
   /** Something unexpected broke; the answer is a deliberate "allow". */

@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { chargeUsage } from "@/lib/ai/charge-usage";
 import { internalModelsEnabledForRole } from "@/lib/core/internal-access";
 import { isInternalOnlyModelId, resolveModelConfig, resolveModelForPlan } from "@/lib/ai/chat-models";
 import { compilePrompt } from "@/lib/ai/prompt-assembler";
 import { withAgentInstructions, withWorkspaceAIRules } from "@/lib/ai/workspace-prompt";
-import { resolveQuotaAnswer } from "@/lib/ai/quota-answer";
+import { QUOTA_REPLY_TEXT } from "@/lib/ai/quota-answer";
 import { db } from "@/lib/core/db";
+import { isFeatureEnabled } from "@/lib/core/feature-flags";
 import type { Region } from "@/lib/core/region";
 import { pickWidgetLanguage } from "@/lib/domain/widget-copy";
 import { parseWidgetKey } from "@/lib/domain/widget-key";
@@ -50,9 +50,8 @@ import {
  * ## Billing runs here, not in n8n
  *
  * Same reasoning as the Playground: this route made the call and n8n returns the
- * token counts in its reply, so it can bill immediately instead of waiting for a
- * callback that cannot reach a developer's `localhost`. Double-charging is
- * prevented by `billingOk`, exactly as there — see `lib/ai/charge-usage.ts`.
+ * token counts in its reply. The actual provider attempts are reserved and
+ * settled by the Wallet Gateway; this route never charges legacy credits.
  */
 
 /**
@@ -120,9 +119,8 @@ export async function POST(
 
   try {
     // ── 1. Rate limit, before anything is read or spent ────────────────────
-    // Best-effort and per-instance — `lib/widget/rate-limit.ts` says plainly
-    // what it does and does not cover. The durable ceiling is the merchant's
-    // balance, checked in step 4.
+    // Best-effort and per-instance — the Wallet Gateway independently enforces
+    // the durable spendable-balance limit before every provider attempt.
     const ipVerdict = checkRateLimit(`ip:${clientAddress(req.headers)}`, WIDGET_IP_RULE);
     if (!ipVerdict.allowed) {
       return json({ error: "rate_limited" }, 429, {
@@ -247,24 +245,18 @@ export async function POST(
     // Sending both the user and the chatbot id, and neither `userId` nor
     // `workspaceId` from the request: they come from the row the key resolved
     // to, so a caller cannot name someone else's balance.
-    const quota = await resolveQuotaAnswer({
-      task: "chat",
+    const paygEnabled = await isFeatureEnabled("payg_wallet_billing", {
       userId: bot.userId,
       workspaceId: bot.workspaceId,
-      chatbotId: bot.chatbotId,
-      modelId: model,
-      isTestChat: false,
-      isFreeMessage: false,
     });
-
-    if (!quota.allowed) {
+    if (!paygEnabled) {
       // 200, not 402. The refusal is written for the visitor — it names no
       // balance, no plan and no billing (`public/locales/*/ai-errors.json`
       // `reply_unavailable`) — so it belongs in the conversation as an ordinary
       // reply. Returning an error status would surface a failure in the
       // merchant's chat window for what is, to the person reading it, an
       // ordinary answer.
-      return json({ reply: quota.replyText[visitorLanguage] }, 200);
+      return json({ reply: QUOTA_REPLY_TEXT[visitorLanguage] }, 200);
     }
 
     // ── 5. The agent's own prompt ──────────────────────────────────────────
@@ -308,6 +300,7 @@ export async function POST(
         // reports already group the website widget under.
         platform: "web",
         channel: "web",
+        billingMode: "wallet_gateway",
         secret: process.env.N8N_CALLBACK_SECRET,
       }),
     });
@@ -352,33 +345,7 @@ export async function POST(
     // single guard against charging twice for one reply, and it has to be read
     // here rather than assumed.
     if (payload.billingOk !== true) {
-      try {
-        const charge = await chargeUsage({
-          userId: bot.userId,
-          chatbotId: bot.chatbotId,
-          sessionId,
-          channel: "web",
-          modelId: model,
-          promptTokens: Number(payload.promptTokens) || 0,
-          completionTokens: Number(payload.completionTokens) || 0,
-          llmCallCount: 1,
-          // A real customer, not the merchant testing: no test-chat discount.
-          isTestChat: false,
-          isFreeMessage: false,
-          tokensAreExact: payload.tokensAreExact === true,
-        });
-
-        if (charge.kind === "insufficient") {
-          console.warn("[WIDGET_CHAT_BILLING] balance too low, nothing charged", {
-            chatbotId: bot.chatbotId,
-            creditsRequired: charge.creditsRequired,
-          });
-        }
-      } catch (error) {
-        // The visitor still gets their answer. Billing failures are reconciled
-        // separately; a customer staring at a spinner is not a recovery path.
-        console.error("[WIDGET_CHAT_BILLING_ERROR]", error);
-      }
+      return json({ error: "unavailable" }, 502);
     }
 
     return json({ reply }, 200);

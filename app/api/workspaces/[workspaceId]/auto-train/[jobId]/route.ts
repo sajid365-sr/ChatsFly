@@ -62,16 +62,6 @@ export async function GET(
   const selections = Array.isArray(job.selections) ? job.selections : [];
   const state = isRecord(job.state) ? job.state : {};
   const drafts = isRecord(job.drafts) ? job.drafts : null;
-  const credits = job.status === "completed"
-    ? await db.creditTransaction.findFirst({
-      where: {
-        userId: job.userId,
-        action_type: "auto_train",
-        metadata: { path: ["runId"], equals: job.id },
-      },
-      select: { credits_spent: true },
-    })
-    : null;
 
   return NextResponse.json({
     job: {
@@ -87,7 +77,6 @@ export async function GET(
       transcriptCount: typeof state.transcriptCount === "number" ? state.transcriptCount : 0,
       inputTruncated: state.inputTruncated === true,
       drafts,
-      creditsSpent: credits?.credits_spent ?? 0,
       expiresAt: job.expiresAt,
       updatedAt: job.updatedAt,
     },

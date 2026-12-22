@@ -3,13 +3,11 @@
 import { usePathname, useParams } from "next/navigation";
 import { useState, useEffect, useCallback } from "react";
 import { ConfirmModal } from "@/components/modals/confirm-modal";
-import { LimitAlert } from "@/app/(dashboard)/dashboard/_components/limit-alert";
 import { WorkspaceProvider } from "@/components/workspace-provider";
 
 import Sidebar from "@/components/layout/Sidebar";
 import { BotTabStrip } from "@/components/layout/BotTabStrip";
 import { MobileNavDrawer } from "@/components/layout/MobileNavDrawer";
-import { ReferralPanel } from "@/components/layout/ReferralPanel";
 import { DashboardHeader } from "@/components/layout/dashboardHeader";
 import { FeedbackDialog } from "@/components/feedback/FeedbackDialog";
 import { FloatingWorkspaceSetupProgress } from "@/components/setup/floating-workspace-setup-progress";
@@ -31,7 +29,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const params = useParams();
   const [collapsed, setCollapsed] = useState(false);
   const [botCollapsed, setBotCollapsed] = useState(false);
-  const [referralOpen, setReferralOpen] = useState(false);
 
   // The mobile navigation drawer. Its state lives here because `Sidebar` is drawn
   // here too — the drawer is just another presentation of that same sidebar.
@@ -121,14 +118,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <div className="h-dvh flex flex-col bg-background overflow-hidden">
       {/* Dashboard Header (Topbar/Navbar) */}
       <DashboardHeader
-        onOpenReferral={() => setReferralOpen(true)}
         onOpenFeedback={handleOpenFeedback}
         onOpenNav={openNav}
         feedbackPreparing={feedbackPreparing}
         feedbackUnread={feedbackUnread}
       />
-
-      <LimitAlert />
 
       <div className="flex flex-1 min-h-0">
         {/* Sidebar Container */}
@@ -186,7 +180,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {/* Global Modals */}
       <ConfirmModal />
       <MobileNavDrawer open={navOpen} onClose={closeNav} />
-      <ReferralPanel open={referralOpen} onClose={() => setReferralOpen(false)} />
       <FeedbackDialog
         open={feedbackOpen}
         onClose={() => {
