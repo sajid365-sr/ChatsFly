@@ -9,10 +9,7 @@
       "name": "Generate IDs",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        224,
-        1104
-      ]
+      "position": [224, 1104]
     },
     {
       "parameters": {
@@ -24,10 +21,7 @@
       "name": "Insert into Source",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
-      "position": [
-        1344,
-        640
-      ],
+      "position": [1344, 640],
       "credentials": {
         "postgres": {
           "id": "70XegDcg4MAX0bqs",
@@ -37,6 +31,7 @@
     },
     {
       "parameters": {
+        "textSplittingMode": "custom",
         "options": {
           "metadata": {
             "metadataValues": [
@@ -64,10 +59,7 @@
       "name": "Convert to Documents",
       "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
       "typeVersion": 1,
-      "position": [
-        1920,
-        864
-      ]
+      "position": [1920, 864]
     },
     {
       "parameters": {
@@ -78,10 +70,7 @@
       "name": "Recursive Character Text Splitter",
       "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
       "typeVersion": 1,
-      "position": [
-        2000,
-        1072
-      ]
+      "position": [2000, 1072]
     },
     {
       "parameters": {
@@ -91,10 +80,7 @@
       "name": "Prep for Vector Store",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        1568,
-        640
-      ]
+      "position": [1568, 640]
     },
     {
       "parameters": {
@@ -107,10 +93,7 @@
       "name": "Ingest Webhook1",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [
-        0,
-        1104
-      ],
+      "position": [0, 1104],
       "webhookId": "chatsfly-ingest"
     },
     {
@@ -121,10 +104,7 @@
       "name": "Normalize Text1",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        1120,
-        640
-      ],
+      "position": [1120, 640],
       "onError": "continueErrorOutput"
     },
     {
@@ -146,10 +126,7 @@
       "name": "Postgres PGVector Store1",
       "type": "@n8n/n8n-nodes-langchain.vectorStorePGVector",
       "typeVersion": 1.3,
-      "position": [
-        1824,
-        640
-      ],
+      "position": [1824, 640],
       "credentials": {
         "postgres": {
           "id": "70XegDcg4MAX0bqs",
@@ -170,10 +147,7 @@
       "name": "Embeddings Wallet Gateway",
       "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
       "typeVersion": 1.2,
-      "position": [
-        1792,
-        864
-      ],
+      "position": [1792, 864],
       "credentials": {
         "openAiApi": {
           "id": "PAYGWALLET000001",
@@ -267,10 +241,7 @@
       "name": "Form Data Type",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3,
-      "position": [
-        448,
-        1088
-      ]
+      "position": [448, 1088]
     },
     {
       "parameters": {
@@ -279,10 +250,7 @@
       },
       "type": "@mendable/n8n-nodes-firecrawl.firecrawl",
       "typeVersion": 1,
-      "position": [
-        896,
-        1248
-      ],
+      "position": [896, 1248],
       "id": "20eed721-c1f8-47aa-8f0b-9274f2392a0e",
       "name": "Scrape a single website URL",
       "credentials": {
@@ -302,10 +270,7 @@
       },
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.5,
-      "position": [
-        2288,
-        640
-      ],
+      "position": [2288, 640],
       "id": "4372a3a7-460c-46b2-bb17-c4cef9141dfd",
       "name": "Respond to Webhook"
     },
@@ -319,10 +284,7 @@
       "name": "Mark Source Ready",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
-      "position": [
-        2064,
-        640
-      ],
+      "position": [2064, 640],
       "credentials": {
         "postgres": {
           "id": "70XegDcg4MAX0bqs",
@@ -340,10 +302,7 @@
       "name": "Mark Source Failed",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
-      "position": [
-        2064,
-        880
-      ],
+      "position": [2064, 880],
       "credentials": {
         "postgres": {
           "id": "70XegDcg4MAX0bqs",
@@ -361,10 +320,7 @@
       },
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.5,
-      "position": [
-        2288,
-        880
-      ],
+      "position": [2288, 880],
       "id": "2467bd1f-0c14-4b7a-8291-33cd15c88a51",
       "name": "Respond to Ingestion Error"
     },
@@ -579,10 +535,7 @@
       },
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.4,
-      "position": [
-        672,
-        416
-      ],
+      "position": [672, 416],
       "id": "9c1d4125-5e5d-4eb1-89b5-173b21526f5f",
       "name": "File Type"
     },
@@ -597,10 +550,7 @@
       },
       "type": "n8n-nodes-base.extractFromFile",
       "typeVersion": 1.1,
-      "position": [
-        896,
-        0
-      ],
+      "position": [896, 0],
       "id": "f029d52c-2daf-48fe-9adb-46544db46409",
       "name": "PDF Extractor"
     },
@@ -612,10 +562,7 @@
       },
       "type": "n8n-nodes-base.extractFromFile",
       "typeVersion": 1.1,
-      "position": [
-        896,
-        192
-      ],
+      "position": [896, 192],
       "id": "277c284f-e408-4fad-887b-c297b71a7039",
       "name": "Excel Extractor"
     },
@@ -626,10 +573,7 @@
       },
       "type": "n8n-nodes-base.extractFromFile",
       "typeVersion": 1.1,
-      "position": [
-        896,
-        384
-      ],
+      "position": [896, 384],
       "id": "d086a3dc-db77-4886-bb33-3270c5e429d5",
       "name": "CSV Extractor"
     },
@@ -650,10 +594,7 @@
       },
       "type": "n8n-nodes-base.html",
       "typeVersion": 1.2,
-      "position": [
-        896,
-        576
-      ],
+      "position": [896, 576],
       "id": "c502bd68-fbf6-4134-9049-de320ee6d0ce",
       "name": "Extract from File"
     },
@@ -665,10 +606,7 @@
       },
       "type": "n8n-nodes-base.extractFromFile",
       "typeVersion": 1.1,
-      "position": [
-        896,
-        960
-      ],
+      "position": [896, 960],
       "id": "17a2a4cd-38b0-454f-b142-c107e0cd49df",
       "name": "Text File Extractor"
     },
@@ -676,10 +614,7 @@
       "parameters": {},
       "type": "n8n-nodes-docx-converter.docxToText",
       "typeVersion": 1,
-      "position": [
-        880,
-        752
-      ],
+      "position": [880, 752],
       "id": "16872c91-48be-45aa-8aa1-cf16dd2cc351",
       "name": "DOCX to Text"
     },
@@ -711,10 +646,7 @@
       "name": "PDF Text Extracted?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [
-        1120,
-        0
-      ]
+      "position": [1120, 0]
     },
     {
       "parameters": {
@@ -724,10 +656,7 @@
       "name": "Prepare PDF OCR",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        1360,
-        208
-      ],
+      "position": [1360, 208],
       "onError": "continueErrorOutput"
     },
     {
@@ -756,10 +685,7 @@
       "name": "Gemini PDF OCR",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        1600,
-        208
-      ],
+      "position": [1600, 208],
       "credentials": {
         "httpHeaderAuth": {
           "id": "SMRPtFZLE6imhqQV",
@@ -776,10 +702,7 @@
       "name": "Extract PDF OCR Text",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        1840,
-        208
-      ],
+      "position": [1840, 208],
       "onError": "continueErrorOutput"
     },
     {
@@ -810,10 +733,7 @@
       "name": "Prepared Spreadsheet Text?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [
-        896,
-        368
-      ]
+      "position": [896, 368]
     }
   ],
   "pinData": {},

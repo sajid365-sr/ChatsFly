@@ -1,0 +1,1187 @@
+{
+  "name": "Facebook-Integration",
+  "nodes": [
+    {
+      "parameters": {
+        "multipleMethods": true,
+        "path": "chatsfly-facebook",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "9a8b01cd-3b99-495a-8c6a-c82d08ca60cd",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        528
+      ],
+      "webhookId": "chatsfly-facebook"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "v-mode",
+              "leftValue": "={{ $json.query['hub.mode'] }}",
+              "rightValue": "subscribe",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "v-token",
+              "leftValue": "={{ $json.query['hub.verify_token'] }}",
+              "rightValue": "4b9bcd0a8173135a3f9bbde2e20fa1738eb3bad2eb8d1bb1d3284463b3542b58",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7c17d413-498b-4464-b2c4-096116b60cb4",
+      "name": "If Webhook Verify",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        224,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.query['hub.challenge'] }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "34b9c340-f4f0-4e18-a29e-90f32e596139",
+      "name": "Return hub.challenge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "EVENT_RECEIVED",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "767d4084-88da-4ab0-bf3f-b64bf516dc45",
+      "name": "Respond 200 to Meta",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body || $json;\nconst entry = body && body.entry && body.entry[0];\nif (!entry) return [];\n\nconst messaging = entry.messaging && entry.messaging[0];\nconst change = entry.changes && entry.changes[0];\n\n// ── Messenger direct message (incoming or echo) ──\nif (messaging) {\n  // Card button tap. The payload is ORDER:<productId>, so it becomes a marker\n  // the AI understands; the title is kept as the visible inbox text.\n  const postback = messaging.postback;\n  if (postback && typeof postback.payload === 'string' && postback.payload.indexOf('ORDER:') === 0) {\n    const psid = messaging.sender && messaging.sender.id;\n    const page = entry.id || (messaging.recipient && messaging.recipient.id);\n    if (!psid) return [];\n    return [{\n      json: {\n        pageId: page,\n        senderId: psid,\n        isComment: false,\n        isEcho: false,\n        commentId: '',\n        sessionId: 'fb_' + psid,\n        userMessage: '[ORDER_CARD:' + postback.payload.slice(6) + '] ' + (postback.title || ''),\n        mediaType: 'text',\n        mediaUrl: ''\n      }\n    }];\n  }\n\n  // Any other button tap still reaches the AI instead of being silently dropped.\n  if (postback) {\n    const fbPsid = messaging.sender && messaging.sender.id;\n    const fbPage = entry.id || (messaging.recipient && messaging.recipient.id);\n    if (!fbPsid) return [];\n    return [{\n      json: {\n        pageId: fbPage,\n        senderId: fbPsid,\n        isComment: false,\n        isEcho: false,\n        commentId: '',\n        sessionId: 'fb_' + fbPsid,\n        userMessage: postback.title || String(postback.payload || ''),\n        mediaType: 'text',\n        mediaUrl: ''\n      }\n    }];\n  }\n\n  const msg = messaging.message || {};\n  const replyToMessageId = (msg.reply_to && msg.reply_to.mid) || '';\n  const isEcho = !!(msg && msg.is_echo);\n\n  // Meta ID Swap Fix:\n  // - Echo message (sent by merchant on Meta Business Suite/Facebook):\n  //   sender = PAGE_ID, recipient = CUSTOMER_PSID\n  // - Incoming message (sent by customer):\n  //   sender = CUSTOMER_PSID, recipient = PAGE_ID\n  const customerPsid = isEcho\n    ? (messaging.recipient && messaging.recipient.id)\n    : (messaging.sender && messaging.sender.id);\n\n  const pageId = entry.id || (isEcho ? (messaging.sender && messaging.sender.id) : (messaging.recipient && messaging.recipient.id));\n\n  if (!customerPsid) return [];\n\n  let userMessage = msg.text || '';\n  let mediaType = 'text';\n  let mediaUrl = '';\n  const att = msg.attachments && msg.attachments[0];\n  if (att && att.type === 'image') {\n    mediaType = 'image';\n    mediaUrl = (att.payload && att.payload.url) || '';\n  } else if (att && att.type === 'audio') {\n    mediaType = 'audio';\n    mediaUrl = (att.payload && att.payload.url) || '';\n  } else if (att) {\n    // A video, sticker or file is a real message this channel cannot read.\n    // Saying so keeps the conversation alive; returning nothing — what an empty\n    // text used to do — dropped it silently and looked like the bot was broken.\n    userMessage = userMessage ? userMessage + '\\n' + '[The customer sent an attachment this channel cannot process (for example a video, a sticker or a file). Politely ask them to describe it in text, or send a photo or a voice note instead.]' : '[The customer sent an attachment this channel cannot process (for example a video, a sticker or a file). Politely ask them to describe it in text, or send a photo or a voice note instead.]';\n  }\n\n  if (!userMessage && mediaType === 'text') return [];\n\n  const sessionId = 'fb_' + customerPsid;\n\n  return [{\n    json: {\n      pageId,\n      senderId: customerPsid,\n      isComment: false,\n      isEcho,\n      commentId: '',\n      sessionId,\n      messageId: msg.mid || '',\n      replyToMessageId,\n      userMessage,\n      mediaType,\n      mediaUrl\n    }\n  }];\n}\n\n// ── Page feed comment ──\nif (change && change.field === 'feed' && change.value && change.value.item === 'comment' && change.value.verb === 'add') {\n  const v = change.value;\n  const pageId = entry.id || '';\n  const fromId = (v.from && v.from.id) || '';\n  if (!fromId || fromId === pageId) return [];\n  if (!v.message) return [];\n  return [{\n    json: {\n      pageId,\n      senderId: fromId,\n      isComment: true,\n      isEcho: false,\n      commentId: v.comment_id || '',\n      sessionId: 'fbc_' + (v.comment_id || fromId),\n      userMessage: v.message,\n      mediaType: 'text',\n      mediaUrl: ''\n    }\n  }];\n}\n\nreturn [];"
+      },
+      "id": "3a0e0685-f4ad-44b0-8d46-3d44f703358e",
+      "name": "Normalize FB Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        304,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  i.\"integrationId\",\n  c.\"chatbotId\",\n  i.\"connected\",\n  i.\"status\",\n  i.config->>'pageId' AS \"pageId\"\nFROM \"chatbot\".\"Integration\" i\nJOIN \"chatbot\".\"Chatbot\" c ON i.\"chatbotId\" = c.\"chatbotId\"\nWHERE i.platform = 'facebook'\n  AND i.\"connected\" = true\n  AND i.config->>'pageId' = '{{ $('Normalize FB Payload').item.json.pageId }}'\nLIMIT 1;",
+        "options": {}
+      },
+      "id": "d9fe71df-81f5-4fd1-87aa-7407366fb8d0",
+      "name": "Fetch Integration",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        528,
+        672
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "g-conn",
+              "leftValue": "={{ $('Fetch Integration Secrets').item.json.connected }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "g-cb",
+              "leftValue": "={{ $('Fetch Integration Secrets').item.json.chatbotId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0e3e1a61-7499-4225-886f-cd2252aea3fa",
+      "name": "Guard Active",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        976,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c-echo",
+              "leftValue": "={{ $('Normalize FB Payload').item.json.isEcho }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1838e742-fc30-46b0-9cce-ee923460dcc2",
+      "name": "Is Message Echo",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1216,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH inserted AS (\n  INSERT INTO \"chatbot\".\"ChatMessage\" (\"id\", \"chatbotId\", \"sessionId\", \"userId\", \"role\", \"sentByHuman\", \"content\", \"mediaUrl\", \"mediaType\", \"timestamp\")\n  SELECT\n    'cm_' || md5(random()::text || clock_timestamp()::text),\n    '{{ $('Fetch Integration Secrets').item.json.chatbotId }}',\n    '{{ $('Normalize FB Payload').item.json.sessionId }}',\n    (SELECT \"userId\" FROM \"chatbot\".\"Chatbot\" WHERE \"chatbotId\" = '{{ $('Fetch Integration Secrets').item.json.chatbotId }}' LIMIT 1),\n    'assistant',\n    true,\n    COALESCE(\n      NULLIF('{{ $('Normalize FB Payload').item.json.userMessage.replace(/'/g, \"''\") }}', ''),\n      '{{ $('Normalize FB Payload').item.json.mediaUrl.replace(/'/g, \"''\") }}',\n      CASE WHEN '{{ $('Normalize FB Payload').item.json.mediaType }}' = 'image' THEN '[Image]' ELSE '[Audio]' END\n    ),\n    NULLIF('{{ $('Normalize FB Payload').item.json.mediaUrl.replace(/'/g, \"''\") }}', ''),\n    NULLIF('{{ $('Normalize FB Payload').item.json.mediaType }}', 'text'),\n    NOW()\n  WHERE NOT EXISTS (\n    -- One row per outbound message, whoever sent it:\n    --   • sentByHuman = true  — the Live Inbox API already wrote this send;\n    --   • sentByHuman = false — the AI's own reply, written by Core AI Brain.\n    -- Meta echoes every Send API call back. Without the second branch an AI\n    -- reply appeared twice (once as AI, once as \"human\") and the session was\n    -- wrongly paused. Content is matched first so a genuine human reply sent\n    -- shortly after an AI reply is still logged.\n    SELECT 1 FROM \"chatbot\".\"ChatMessage\"\n    WHERE \"chatbotId\" = '{{ $('Fetch Integration Secrets').item.json.chatbotId }}'\n      AND \"sessionId\" = '{{ $('Normalize FB Payload').item.json.sessionId }}'\n      AND \"role\" = 'assistant'\n      AND \"timestamp\" > NOW() - INTERVAL '60 seconds'\n      AND (\n        \"sentByHuman\" = true\n        OR (\n          \"sentByHuman\" = false\n          AND (\n            \"content\" = COALESCE(\n              NULLIF('{{ $('Normalize FB Payload').item.json.userMessage.replace(/'/g, \"''\") }}', ''),\n              '{{ $('Normalize FB Payload').item.json.mediaUrl.replace(/'/g, \"''\") }}',\n              CASE WHEN '{{ $('Normalize FB Payload').item.json.mediaType }}' = 'image' THEN '[Image]' ELSE '[Audio]' END\n            )\n            OR \"timestamp\" > NOW() - INTERVAL '15 seconds'\n          )\n        )\n      )\n  )\n  RETURNING 1\n)\nUPDATE \"chatbot\".\"ChatSession\"\nSET\n  \"lastMessage\" = CASE\n    WHEN '{{ $('Normalize FB Payload').item.json.mediaType }}' = 'image' THEN '📷 Sent an image'\n    WHEN '{{ $('Normalize FB Payload').item.json.mediaType }}' = 'audio' THEN '🎵 Sent an audio'\n    ELSE '{{ $('Normalize FB Payload').item.json.userMessage.replace(/'/g, \"''\") }}'\n  END,\n  \"updatedAt\" = NOW()\nWHERE\n  \"chatbotId\" = '{{ $('Fetch Integration Secrets').item.json.chatbotId }}'\n  AND \"sessionId\" = '{{ $('Normalize FB Payload').item.json.sessionId }}'\n  AND EXISTS (SELECT 1 FROM inserted);",
+        "options": {}
+      },
+      "id": "528de2e1-3944-4aa1-bdf3-29d731c5c708",
+      "name": "Log Echo Message",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        1392,
+        432
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ─────────────────────────────────────────────────────────────────────────────\n// Build Brain Payload\n// 1. Fetch Meta User Profile (name + profile_pic) for the sender.\n// 2. Format profile data & create _upsert payload for PostgreSQL.\n// 3. Return enriched payload for Execute Core AI Brain.\n// ─────────────────────────────────────────────────────────────────────────────\n\nconst fbPayload   = $('Normalize FB Payload').item.json;\nconst integration = $('Fetch Integration Secrets').item.json;\n\nconst chatbotId   = integration.chatbotId;\nconst pageToken   = (integration.pageAccessToken || '').trim();\nconst sessionId   = fbPayload.sessionId;\nconst senderId    = (fbPayload.senderId || '').trim();\nconst isComment   = fbPayload.isComment;\nconst userMessage = fbPayload.userMessage;\nconst mediaType   = fbPayload.mediaType;\nconst mediaUrl    = fbPayload.mediaUrl;\n\nlet userName     = 'Facebook User';\nlet profilePhoto = '';\n\n// ── Step 1: Fetch Meta user profile (Messenger Direct Messages only) ─────────\nif (!isComment && senderId && pageToken) {\n  const profileUrl = `https://graph.facebook.com/v20.0/${senderId}?fields=first_name,last_name,profile_pic&access_token=${pageToken}`;\n\n  try {\n    let profile = null;\n\n    // 1. Try n8n's official httpRequest helper (bypasses sandbox limitations)\n    if (typeof this !== 'undefined' && this.helpers && typeof this.helpers.httpRequest === 'function') {\n      profile = await this.helpers.httpRequest({\n        method: 'GET',\n        url: profileUrl,\n        json: true\n      });\n    } else if (typeof fetch === 'function') {\n      // 2. Fallback to native fetch\n      const res = await fetch(profileUrl);\n      if (res.ok) {\n        profile = await res.json();\n      }\n    }\n\n    if (profile) {\n      const firstName = (profile.first_name || '').trim();\n      const lastName  = (profile.last_name  || '').trim();\n      const fullName  = [firstName, lastName].filter(Boolean).join(' ');\n      if (fullName) userName = fullName;\n      if (profile.profile_pic) profilePhoto = profile.profile_pic;\n    }\n  } catch (err) {\n    console.error('[Build Brain Payload] Profile fetch failed:', err.message || err);\n  }\n}\n\n// ── Step 2: Prepare Upsert Data ──────────────────────────────────────────────\nconst upsertPayload = {\n  chatbotId,\n  sessionId,\n  guestName: userName,\n  profilePhoto: profilePhoto || ''\n};\n\n// ── Step 3: Return enriched payload ──────────────────────────────────────────\nreturn [{\n  json: {\n    chatbotId,\n    sessionId,\n    customerName: userName,\n    profilePhoto: profilePhoto || null,\n    userMessage,\n    messageId: fbPayload.messageId || '',\n    replyToMessageId: fbPayload.replyToMessageId || '',\n    mediaType,\n    mediaUrl,\n    // Meta serves Facebook/Instagram media from public URLs, so no header is needed.\n    mediaAuthHeader: '',\n    platform: 'facebook',\n    _upsert: upsertPayload\n  }\n}];"
+      },
+      "id": "1e8a1fa4-00b9-4d00-bb10-2bc1c9f45304",
+      "name": "Build Brain Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1408,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO \"chatbot\".\"ChatSession\" (\"id\", \"chatbotId\", \"sessionId\", \"platform\", \"guestName\", \"profilePhoto\", \"createdAt\", \"updatedAt\")\nVALUES (\n  'cs_' || md5(random()::text || clock_timestamp()::text),\n  '{{ $json._upsert.chatbotId }}',\n  '{{ $json._upsert.sessionId }}',\n  'facebook',\n  '{{ $json._upsert.guestName }}',\n  NULLIF('{{ $json._upsert.profilePhoto }}', ''),\n  NOW(),\n  NOW()\n)\nON CONFLICT (\"chatbotId\", \"sessionId\")\nDO UPDATE SET\n  \"guestName\"    = EXCLUDED.\"guestName\",\n  \"profilePhoto\" = COALESCE(EXCLUDED.\"profilePhoto\", \"chatbot\".\"ChatSession\".\"profilePhoto\"),\n  \"updatedAt\"    = NOW();",
+        "options": {}
+      },
+      "id": "44df3c8c-1d73-481a-b406-6181bcf9344f",
+      "name": "Upsert Chat Session",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        1632,
+        656
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/v20.0/' + $('Fetch Integration Secrets').item.json.pageId + '/messages?access_token=' + $('Fetch Integration Secrets').item.json.pageAccessToken }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"recipient\": { \"id\": {{ JSON.stringify($('Normalize FB Payload').item.json.senderId) }} }, \"sender_action\": \"mark_seen\" }",
+        "options": {
+          "timeout": 3000
+        }
+      },
+      "id": "4676194d-e387-4f97-b802-2086f677839d",
+      "name": "Mark Seen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        864
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Marks the customer's message as seen first. A human opens the chat, the blue tick appears, and only then do the typing dots start — this node plus the short wait below preserves that order instead of showing typing instantly."
+    },
+    {
+      "parameters": {
+        "amount": 2
+      },
+      "id": "bd89246b-2222-4f7a-b0a1-c82be54127f4",
+      "name": "Wait 2s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1792,
+        864
+      ],
+      "webhookId": "fb-seen-typing-gap",
+      "onError": "continueRegularOutput",
+      "notes": "The pause a person takes between seeing a message and starting to type. continueRegularOutput keeps the reply alive even if this instance has no webhook URL configured for Wait nodes."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/v20.0/' + $('Fetch Integration Secrets').item.json.pageId + '/messages?access_token=' + $('Fetch Integration Secrets').item.json.pageAccessToken }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"recipient\": { \"id\": {{ JSON.stringify($('Normalize FB Payload').item.json.senderId) }} }, \"sender_action\": \"typing_on\" }",
+        "options": {
+          "timeout": 3000
+        }
+      },
+      "id": "6307ffe5-ef15-4577-9f6e-218eda96aae2",
+      "name": "Typing On",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1904,
+        864
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Shows the three animated dots. Meta clears them after about 20 seconds, so the keepalive below refreshes them while the AI is still working. A failure here must never block the actual reply."
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "0atNwN1M1ca6OKEN",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/0atNwN1M1ca6OKEN",
+          "cachedResultName": "Typing-Keepalive"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "pageId": "={{ $('Fetch Integration Secrets').item.json.pageId }}",
+            "pageAccessToken": "={{ $('Fetch Integration Secrets').item.json.pageAccessToken }}",
+            "recipientId": "={{ $('Normalize FB Payload').item.json.senderId }}",
+            "chatbotId": "={{ $('Fetch Integration Secrets').item.json.chatbotId }}",
+            "sessionId": "={{ $('Normalize FB Payload').item.json.sessionId }}",
+            "startedAt": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "pageId",
+              "displayName": "pageId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "pageAccessToken",
+              "displayName": "pageAccessToken",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "recipientId",
+              "displayName": "recipientId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "chatbotId",
+              "displayName": "chatbotId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "startedAt",
+              "displayName": "startedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "b38d3f4f-d130-49f0-88ff-fdc500a6481f",
+      "name": "Start Typing Keepalive",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2112,
+        864
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Fire-and-forget: waitForSubWorkflow is false, so the refresh loop never adds latency. Re-select the Typing-Keepalive workflow here if the imported workflow id differs."
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "h2i3yuXfNKoPKInm",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/h2i3yuXfNKoPKInm",
+          "cachedResultName": "Core-AI-Brain"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatbotId": "={{ $('Build Brain Payload').item.json.chatbotId }}",
+            "sessionId": "={{ $('Build Brain Payload').item.json.sessionId }}",
+            "customerName": "={{ $('Build Brain Payload').item.json.customerName }}",
+            "profilePhoto": "={{ $('Build Brain Payload').item.json.profilePhoto }}",
+            "userMessage": "={{ $('Build Brain Payload').item.json.userMessage }}",
+            "mediaType": "={{ $('Build Brain Payload').item.json.mediaType }}",
+            "mediaUrl": "={{ $('Build Brain Payload').item.json.mediaUrl }}",
+            "platform": "facebook",
+            "mediaAuthHeader": "={{ $('Build Brain Payload').item.json.mediaAuthHeader }}",
+            "messageId": "={{ $('Build Brain Payload').item.json.messageId }}",
+            "replyToMessageId": "={{ $('Build Brain Payload').item.json.replyToMessageId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "chatbotId",
+              "displayName": "chatbotId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customerName",
+              "displayName": "customerName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "profilePhoto",
+              "displayName": "profilePhoto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "userMessage",
+              "displayName": "userMessage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mediaType",
+              "displayName": "mediaType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mediaUrl",
+              "displayName": "mediaUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "platform",
+              "displayName": "platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mediaAuthHeader",
+              "displayName": "mediaAuthHeader",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "messageId",
+              "displayName": "messageId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "replyToMessageId",
+              "displayName": "replyToMessageId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "8d84600f-1aa3-4c79-b111-bbab97946496",
+      "name": "Execute Core AI Brain",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1856,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "rt-comment",
+              "leftValue": "={{ $('Normalize FB Payload').item.json.isComment }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c693126c-d0e8-48d7-85de-c627e98867c9",
+      "name": "Route Reply Type",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/v20.0/' + $('Normalize FB Payload').item.json.commentId + '/comments?access_token=' + $('Fetch Integration Secrets').item.json.pageAccessToken }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"message\": {{ JSON.stringify($('Execute Core AI Brain').item.json.replyText) }} }",
+        "options": {}
+      },
+      "id": "f01c1928-88fc-456f-8ff4-59fe33436a58",
+      "name": "Send Comment Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2304,
+        496
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/v20.0/' + $('Fetch Integration Secrets').item.json.pageId + '/messages?access_token=' + $('Fetch Integration Secrets').item.json.pageAccessToken }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"recipient\": { \"id\": {{ JSON.stringify($('Normalize FB Payload').item.json.senderId) }} }, \"messaging_type\": \"RESPONSE\", \"message\": { \"text\": {{ JSON.stringify($('Execute Core AI Brain').item.json.replyText) }} } }",
+        "options": {}
+      },
+      "id": "a84eb823-5960-41e5-a264-291706e1a51e",
+      "name": "Send DM Text",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2304,
+        688
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "galleryImages",
+        "options": {}
+      },
+      "id": "45aac98b-dabe-4592-a07d-1e89af219327",
+      "name": "Split Gallery",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        2304,
+        848
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/v20.0/' + $('Fetch Integration Secrets').item.json.pageId + '/messages?access_token=' + $('Fetch Integration Secrets').item.json.pageAccessToken }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"recipient\": { \"id\": {{ JSON.stringify($('Normalize FB Payload').item.json.senderId) }} }, \"messaging_type\": \"RESPONSE\", \"message\": { \"attachment\": { \"type\": \"image\", \"payload\": { \"url\": {{ JSON.stringify($json.galleryImages) }}, \"is_reusable\": false } } } }",
+        "options": {}
+      },
+      "id": "6e8cd9bb-0053-416b-bd11-e311342cc8ce",
+      "name": "Send DM Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2512,
+        848
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "fb-has-cards",
+              "leftValue": "={{ ($('Execute Core AI Brain').item.json.productCards || []).length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d2d196ff-5c72-4d75-a21e-18b819ad1a20",
+      "name": "Has Product Cards?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2304,
+        1008
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Messenger generic-template carousel: at most 10 cards, up to two buttons,\n// title and subtitle are capped at 80 characters by Meta. Products the agent\n// named but that have no public HTTPS image are dropped instead of failing the\n// whole request. A product with a public post URL gets a second button that\n// opens the original post, where every photo is visible - the template itself\n// can show only one image per card.\nconst cards = $('Execute Core AI Brain').item.json.productCards || [];\n\nconst elements = cards.slice(0, 10).map((card) => {\n  const currency = String(card.currency || 'BDT');\n  const amount = Number(card.price);\n  const price = Number.isFinite(amount)\n    ? (currency === 'BDT' ? '৳' : currency + ' ') + amount.toLocaleString('en-US')\n    : String(card.price || '');\n\n  // The second button is the original post, where every photo of the product\n  // lives. web_url needs an absolute HTTPS URL, so a missing or relative\n  // postUrl drops only the button - never the whole card.\n  const postUrl = String(card.postUrl || '');\n  const buttons = [\n    {\n      type: 'postback',\n      title: '🛒 Order',\n      payload: 'ORDER:' + card.productId\n    }\n  ];\n  if (/^https:\\/\\//i.test(postUrl)) {\n    buttons.push({ type: 'web_url', title: '🖼️ Details', url: postUrl });\n  }\n\n  return {\n    title: String(card.name || '').slice(0, 80),\n    subtitle: price.slice(0, 80),\n    image_url: String(card.imageUrl || ''),\n    buttons\n  };\n}).filter((element) => /^https:\\/\\//i.test(element.image_url));\n\nreturn [{\n  json: {\n    carouselBody: {\n      attachment: {\n        type: 'template',\n        payload: {\n          template_type: 'generic',\n          elements\n        }\n      }\n    }\n  }\n}];"
+      },
+      "id": "00d688e7-b8fa-4c69-b8fd-3c8cad8d9392",
+      "name": "Build Facebook Carousel",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2528,
+        1008
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/v20.0/' + $('Fetch Integration Secrets').item.json.pageId + '/messages?access_token=' + $('Fetch Integration Secrets').item.json.pageAccessToken }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"recipient\": { \"id\": {{ JSON.stringify($('Normalize FB Payload').item.json.senderId) }} }, \"messaging_type\": \"RESPONSE\", \"message\": {{ JSON.stringify($json.carouselBody) }} }",
+        "options": {}
+      },
+      "id": "0603cefb-3330-4965-b34d-b31164a7da15",
+      "name": "Send Facebook Carousel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2752,
+        1008
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://chatsfly.com/api/internal/integration-secrets",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ integrationId: $json.integrationId }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "8e886047-08c8-4828-93e8-17b3af203137",
+      "name": "Fetch Integration Secrets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        752,
+        672
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SMRPtFZLE6imhqQV",
+          "name": "Callback Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE \"chatbot\".\"ChatMessage\" SET \"platformMessageId\" = NULLIF('{{ $('Send DM Text').item.json.message_id || '' }}', '') WHERE \"id\" = (SELECT \"id\" FROM \"chatbot\".\"ChatMessage\" WHERE \"chatbotId\" = '{{ $('Fetch Integration Secrets').item.json.chatbotId }}' AND \"sessionId\" = '{{ $('Normalize FB Payload').item.json.sessionId }}' AND \"role\" = 'assistant' AND \"sentByHuman\" = false AND \"platformMessageId\" IS NULL ORDER BY \"timestamp\" DESC LIMIT 1) AND NULLIF('{{ $('Send DM Text').item.json.message_id || '' }}', '') IS NOT NULL;",
+        "options": {}
+      },
+      "id": "e711a9b7-1b3e-41bf-9591-5b2dedd95b5f",
+      "name": "Store AI Platform Message ID",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        2960,
+        688
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "70XegDcg4MAX0bqs",
+          "name": "Chatsfly Postgres Database"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "fb-has-order-receipt",
+              "leftValue": "={{ $('Execute Core AI Brain').item.json.orderReceipt && $('Execute Core AI Brain').item.json.orderReceipt.template_type === 'receipt' ? 1 : 0 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8af95732-4ff8-4a81-9137-ba6b7e3c0c91",
+      "name": "Has Order Receipt?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2512,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/v20.0/' + $('Fetch Integration Secrets').item.json.pageId + '/messages?access_token=' + $('Fetch Integration Secrets').item.json.pageAccessToken }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ recipient: { id: $('Normalize FB Payload').item.json.senderId }, messaging_type: 'RESPONSE', message: { attachment: { type: 'template', payload: $('Execute Core AI Brain').item.json.orderReceipt } } }) }}",
+        "options": {}
+      },
+      "id": "7e22602d-3fd4-42c4-a8ec-0f78c5ffed88",
+      "name": "Send Order Receipt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2736,
+        688
+      ],
+      "continueOnFail": true
+    }
+  ],
+  "pinData": {
+    "Webhook": [
+      {
+        "json": {
+          "headers": {
+            "host": "automation.chatsfly.com",
+            "user-agent": "facebookexternalua",
+            "content-length": "309",
+            "accept": "*/*",
+            "accept-encoding": "deflate, gzip",
+            "content-type": "application/json",
+            "facebook-api-version": "v25.0",
+            "x-forwarded-for": "173.252.127.19",
+            "x-forwarded-host": "automation.chatsfly.com",
+            "x-forwarded-port": "443",
+            "x-forwarded-proto": "https",
+            "x-forwarded-server": "f68994247732",
+            "x-hub-signature": "sha1=795ad4be61de028863a88389f201f0fbfb136c1e",
+            "x-hub-signature-256": "sha256=e4f4b416eff9d004caf1f8cfac8733fe9ca3c7e63171b936c6d5890ed583d04f",
+            "x-real-ip": "173.252.127.19"
+          },
+          "params": {},
+          "query": {},
+          "body": {
+            "object": "page",
+            "entry": [
+              {
+                "time": 1796985137185,
+                "id": "710756732110818",
+                "messaging": [
+                  {
+                    "sender": {
+                      "id": "30759735003674502"
+                    },
+                    "recipient": {
+                      "id": "710756732110818"
+                    },
+                    "timestamp": 1796985136491,
+                    "message": {
+                      "mid": "m_LkoVYFHHv14DxI7fKiNnPfKiBmCuR_gntjPglTfERSx8mwlbmYr2eqwKudJEW5gy43smuir6WPHjlXR9b_sd3Q",
+                      "text": "Hi"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "webhookUrl": "https://automation.chatsfly.com/webhook/chatsfly-facebook",
+          "executionMode": "production"
+        },
+        "pairedItem": {
+          "item": 0,
+          "input": 1
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "If Webhook Verify",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 200 to Meta",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Normalize FB Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Webhook Verify": {
+      "main": [
+        [
+          {
+            "node": "Return hub.challenge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize FB Payload": {
+      "main": [
+        [
+          {
+            "node": "Fetch Integration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Integration": {
+      "main": [
+        [
+          {
+            "node": "Fetch Integration Secrets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard Active": {
+      "main": [
+        [
+          {
+            "node": "Is Message Echo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Message Echo": {
+      "main": [
+        [
+          {
+            "node": "Log Echo Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Brain Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Brain Payload": {
+      "main": [
+        [
+          {
+            "node": "Upsert Chat Session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Chat Session": {
+      "main": [
+        [
+          {
+            "node": "Mark Seen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Seen": {
+      "main": [
+        [
+          {
+            "node": "Wait 2s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 2s": {
+      "main": [
+        [
+          {
+            "node": "Typing On",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Typing On": {
+      "main": [
+        [
+          {
+            "node": "Start Typing Keepalive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Typing Keepalive": {
+      "main": [
+        [
+          {
+            "node": "Execute Core AI Brain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Core AI Brain": {
+      "main": [
+        [
+          {
+            "node": "Route Reply Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Reply Type": {
+      "main": [
+        [
+          {
+            "node": "Send Comment Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send DM Text",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Has Product Cards?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Product Cards?": {
+      "main": [
+        [
+          {
+            "node": "Build Facebook Carousel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Split Gallery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Facebook Carousel": {
+      "main": [
+        [
+          {
+            "node": "Send Facebook Carousel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Gallery": {
+      "main": [
+        [
+          {
+            "node": "Send DM Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Integration Secrets": {
+      "main": [
+        [
+          {
+            "node": "Guard Active",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send DM Text": {
+      "main": [
+        [
+          {
+            "node": "Has Order Receipt?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Order Receipt?": {
+      "main": [
+        [
+          {
+            "node": "Send Order Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Store AI Platform Message ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Order Receipt": {
+      "main": [
+        [
+          {
+            "node": "Store AI Platform Message ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "e6ed1618-f992-4c08-a259-f1e52df9675a",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a3dad0386a06cfe96bd97e23eccfa4fa3a908a0e24c84937245798268e35bbe5"
+  },
+  "nodeGroups": [],
+  "id": "J8krhiaiWWjdC7WF",
+  "tags": []
+}

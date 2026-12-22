@@ -77,7 +77,7 @@ describe("file ingestion workflow", () => {
     expect(workflow.connections["Gemini PDF OCR"]?.main?.[0]?.[0]?.node).toBe("Extract PDF OCR Text");
     expect(workflow.connections["Extract PDF OCR Text"]?.main?.[0]?.[0]?.node).toBe("Normalize Text1");
     expect(ocrRequest.onError).toBe("continueErrorOutput");
-    expect(ocrRequest.parameters.url).toBe("https://chatsfly.com/api/internal/ai-gateway/v1/chat/completions");
+    expect(ocrRequest.parameters.url).toBe("https://dev.chatsfly.com/api/internal/ai-gateway/v1/chat/completions");
     expect(String(ocrRequest.parameters.jsonBody)).toContain("type: 'file'");
     expect(String(ocrRequest.parameters.jsonBody)).toContain("engine: 'cloudflare-ai'");
     expect(String(ocrText.parameters.jsCode)).toContain("throw new Error");
@@ -89,10 +89,12 @@ describe("file ingestion workflow", () => {
   it("uses the wallet-scoped gateway for vector embeddings", () => {
     const workflow = readWorkflow();
     const embeddings = getNode(workflow, "Embeddings Wallet Gateway");
+    const documentLoader = getNode(workflow, "Convert to Documents");
 
     expect(embeddings.type).toBe("@n8n/n8n-nodes-langchain.embeddingsOpenAi");
     expect(String(embeddings.parameters.model)).toContain("chatsfly/");
     expect(embeddings.credentials?.openAiApi?.name).toBe("ChatsFly Wallet Gateway");
+    expect(documentLoader.parameters.textSplittingMode).toBe("custom");
   });
 
   it("uses the pre-extracted all-worksheet text for Excel files", () => {

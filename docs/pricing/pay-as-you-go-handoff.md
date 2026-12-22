@@ -2,7 +2,7 @@
 
 **Last updated:** 22 December 2026
 **Working branch:** `feature/payg-wallet-billing`
-**Current phase:** Phase 7 code retirement and approved database migration complete; Phase 8 verification underway, rollout pending
+**Current phase:** Phase 7 code retirement and approved database migration complete; Phase 8 staging verification underway, rollout pending
 
 ## Read first
 
@@ -26,10 +26,11 @@
 
 - The `payg_wallet_billing` feature flag defaults to **off**. Keep it off until Phase 8 rollout is explicitly approved.
 - Next.js provider attempts and the internal `/api/internal/ai-gateway/v1` OpenAI-compatible chat/embedding routes use the Wallet service for reserve → provider → settle. Provider-reported OpenRouter cost is preferred; missing/ambiguous usage or an over-reservation remains held for review.
-- Of the currently running workflows, `Core-AI-Brain` and `Source-File-Upload` make provider calls and their local exports now route chat, image/audio, PDF OCR, and embedding calls through the gateway. `Facebook-Integration`, `WhatsApp-Integration`, `Instagram-Integration`, and `Web-Playground-Integration` invoke Core-AI-Brain and need no direct provider changes; Core derives channel from `channel` or `platform`. `Typing-Keepalive` only maintains the channel typing indicator and is not billable AI usage. These are importable JSON edits only; no active n8n workflow was changed or published.
+- The confirmed staging n8n instance now has active/published `Core-AI-Brain` and `Source-File-Upload` workflows. For staging, all hard-coded chat, embedding, media, and PDF OCR Gateway URLs were corrected to `https://dev.chatsfly.com/api/internal/ai-gateway/v1`; the model/embedding credential uses the same staging base URL. The Source document loader is configured for its connected custom text splitter. These workflow changes were published only to staging; production was not changed. The local JSON exports match staging. For production later, retarget the Gateway URLs and credential only after the production app route and secrets are deployed.
+- `Facebook-Integration`, `WhatsApp-Integration`, `Instagram-Integration`, and `Web-Playground-Integration` invoke Core-AI-Brain and need no direct provider changes; Core derives channel from `channel` or `platform`. `Typing-Keepalive` only maintains the channel typing indicator and is not billable AI usage.
 - `Core-AI-Brain` sends `billingMode: "wallet_gateway"` to the Automation Gate and usage callback. When the flag is enabled, this prevents legacy credit checks/charges from duplicating per-request Wallet settlement.
-- Create an n8n OpenAI API credential named `ChatsFly Wallet Gateway`; use the intended app host plus `/api/internal/ai-gateway/v1` and that environment's `N8N_CALLBACK_SECRET` as the API key. Do not use the production host for staging. The authenticated `GET /models` route returns an empty model list only for n8n credential validation; it does not test OpenRouter connectivity or enable billing. Actual chat and embedding requests use POST routes and still require the Wallet flag and provider configuration. Create/confirm a Header Auth credential named `Callback Secret` that sends `x-callback-secret` with the same environment secret.
-- Importing the changed workflows while the flag is off will make gateway-backed AI calls fail closed. Keep them out of the active instance until Wallet funding, gateway credentials, and the intended application host are ready.
+- The user confirmed the staging n8n OpenAI credential test succeeds. The active instance labels its credential `OpenAI account`; the imported export may use a different local credential name, which must be mapped to the same staging Base URL and that environment's `N8N_CALLBACK_SECRET`. This tests only the authenticated `GET /models` compatibility route; it does not test OpenRouter connectivity, a real chat/embedding request, or wallet billing. The Header Auth credential `Callback Secret` must send `x-callback-secret` with the same staging secret.
+- The staging workflows are published, but the feature flag remains unchanged and must stay off except for a narrowly scoped, explicitly approved test merchant/workspace. Gateway calls fail closed while the flag is off; do not enable it through direct database writes.
 - The additive SQL migration at `prisma/migrations/20261221151903_payg_wallet_billing/migration.sql` was applied to the user-confirmed `ChatsFly` pre-launch database through the SSH tunnel. No existing wallet, credit, payment, refund, or usage data was reset or translated.
 - The additive migrations `20261222120000_payg_usage_review_audit` and `20261222120001_wallet_low_balance_alerts` were applied to the user-confirmed `ChatsFly` database through the active tunnel. `20261222120002_retire_legacy_billing_defaults` was subsequently applied to `ChatsFly` after explicit user approval; it changes column defaults only and did not rewrite existing rows.
 - `prisma migrate dev` cannot rebuild the historical shadow database because the old `20261023000000_add_chat_session_status` migration references a `chatbot` schema before it exists. No migration from that failed command was applied; reviewed SQL migrations were deployed with `prisma migrate deploy`.
@@ -37,7 +38,7 @@
 - `prisma migrate diff` still reports the pre-existing `Chunk.id` default expression mismatch and the raw GIN full-text index as absent from the Prisma datamodel. The index exists in the database and is intentionally defined by SQL; these unrelated schema-diff findings were not changed.
 - The opt-in [database integration suite](../../lib/services/wallet-usage-billing.integration.test.ts) passed 16/16 tests against `ChatsFly`, including EPS top-up, manual refund completion/failure, review audit fields and low-balance alert deduplication/recovery. The low-balance test scopes its scan to its temporary fixture and cleans up its records.
 - No legacy credit, plan, payment, refund or usage data has been reset or deleted.
-- The approved feature branch is local work intended to be pushed for continuation; do not push to `dev` or `main` directly.
+- The implementation commit `1d6b715` was pushed to `feature/payg-wallet-billing` and merged/pushed to `dev`; `main` was untouched. Current Phase 8 workflow-export, test, and handoff updates are local and uncommitted. Do not push them unless the user asks.
 
 ## Phase 1 artifacts
 
@@ -73,17 +74,22 @@ The model uses BDT values at 8 decimal places and USD provider cost at 12 decima
 - Public pricing browser QA — Light and Dark themes rendered; 375px and 1440px viewports had no horizontal overflow. This does not cover the signed-in merchant dashboard.
 - Read-only `ChatsFly` check found one EPS Sandbox Wallet top-up in the last 24 hours: BDT 500, payment status `paid`/`complete`; the `eps_topup` funding lot and referenced `topup` ledger amount match. The user also confirmed the Wallet balance appeared.
 - Authenticated `/dashboard/usage` check showed the test merchant's BDT 500 Wallet balance, BDT 0 reserved, and BDT 0 AI spend. This confirms dashboard access and the credited balance only; low-balance, refund, and AI settlement flows remain unverified.
-- Read-only n8n inspection found the active `Core-AI-Brain` and `Source-File-Upload` versions do not use the Wallet Gateway; the local exports do. The connected instance reports `Instagram-Integration` and `WhatsApp-Integration` inactive, unlike the user's earlier description. Confirm the intended n8n instance/workflow set before staging execution. No workflow was changed or published.
-- Real n8n staging execution, low-balance/refund flows, and settled Wallet AI usage/ledger reconciliation remain unverified. The approved database migration was applied; the PAYG feature flag remains off and no app deployment was changed.
+- The published staging `Core-AI-Brain` and `Source-File-Upload` workflows were verified through n8n after the user's publish. A production-host mismatch in Gateway HTTP nodes was corrected to the staging host; the Source custom text splitter validation issue was also corrected. No executions were found after publish, so no live AI or source-ingestion test has run.
+- The database integration suite (16), workflow contract tests (7), and Gateway route tests (3) pass (26 distinct focused tests); `prisma migrate status --schema=prisma/schema` confirms all 21 migrations are applied. The EPS Sandbox BDT 500 funding lot and ledger still reconcile.
+- The authenticated staging Admin Billing page and merchant `/dashboard/usage` now both confirm BDT 500 available, BDT 0 reserved, and BDT 0 AI spend. `GET /api/wallet/usage` returns HTTP 200 with the same values.
+- A scoped `payg_wallet_billing` test was configured only through Admin for `environments: ["staging"]` and the Trendirect workspace. The Playground prompt returned HTTP 503, `Wallet billing is not enabled yet.` The chat route checks the flag before calling its n8n webhook, so no provider or n8n execution and no charge occurred. The flag was immediately turned off and verified as `enabled: false`; the staging environment and workspace allowlist remain recorded.
+- The 503 indicates a runtime environment or workspace-context mismatch. `getAppEnv()` uses `APP_ENV`; on a production build, an unset/invalid `APP_ENV` falls back to `production`, which will not match the staging-only flag. Do not broaden the flag to production or remove its environment restriction. Confirm the dev deployment's `APP_ENV=staging` and the agent's effective `workspaceId` before retrying.
+- The Admin health page still reports the n8n engine offline, while the n8n integration lists both published workflows as active. No live workflow execution has been confirmed. Live settlement/ledger reconciliation, source ingestion and embedding, low-balance behavior, and staging refund UI/admin flow remain unverified.
 - `git diff --check` — passed after cleanup.
 
 ## Remaining work
 
-1. Keep the feature flag off; the approved Phase 7 migration is already applied. Do not reset or rewrite financial history.
-2. Complete authenticated merchant Wallet, low-balance, refund, and AI usage/settlement checks.
-3. Have the user import/publish the local Wallet Gateway exports to the intended n8n staging instance, then verify executions. First confirm the active Instagram/WhatsApp workflow discrepancy; this session does not publish workflows.
-4. Record the missing pre-migration backup/rehearsal as a rollout exception; no migration is pending. Rehearse any future schema change on an isolated backup before approval/application.
-5. Follow the runbook below and obtain explicit approval before enabling the flag or deploying.
+1. Confirm the dev deployment sets `APP_ENV=staging` and that the Playground agent resolves to the allowlisted Trendirect workspace. Keep the PAYG flag off until this is verified.
+2. Retry one small Playground/Core-AI-Brain prompt with the flag restricted to staging and the approved workspace. Reconcile provider usage/cost, settlement, ledger, Wallet balance delta, zero reserved balance, and no `review_required` settlement; disable the flag immediately afterward.
+3. Resolve the Admin health probe's n8n-offline report and confirm execution in n8n. Then run a small Source-File-Upload text-file ingestion and retrieval test, verify embedding settlement, and remove only the created test source through the supported flow.
+4. Verify low-balance blocking on an isolated test wallet and the refund request/admin flow using test data. Do not initiate an external EPS refund without separate approval.
+5. Record the missing pre-migration backup/rehearsal as a rollout exception; no migration is pending. Rehearse any future schema change on an isolated backup before approval/application.
+6. Do not switch production base URLs, deploy production, or enable its flag until staging tests pass and the user explicitly approves cutover.
 
 ## Phase 8 — Staged rollout runbook
 

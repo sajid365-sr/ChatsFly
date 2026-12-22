@@ -1,0 +1,222 @@
+{
+  "name": "Typing-Keepalive (Dev)",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "c097a59b-2b14-4e39-863e-bbee64937004",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 7
+      },
+      "id": "ea2c3379-fa61-427e-85c6-937eda85ad71",
+      "name": "Wait 7s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        80
+      ],
+      "webhookId": "typing-keepalive-wait"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT EXISTS(\n  SELECT 1 FROM \"chatbot\".\"ChatMessage\"\n  WHERE \"chatbotId\" = '{{ $('Execute Workflow Trigger').item.json.chatbotId }}'\n    AND \"sessionId\" = '{{ $('Execute Workflow Trigger').item.json.sessionId }}'\n    AND \"role\" = 'assistant'\n    AND \"timestamp\" >= '{{ $('Execute Workflow Trigger').item.json.startedAt }}'::timestamptz - INTERVAL '2 seconds'\n) AS \"done\";",
+        "options": {}
+      },
+      "id": "0b006509-f51c-4608-889f-99c18bb8b4b4",
+      "name": "Check Done",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        448,
+        80
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "WX5WZ3QKwp5Bsky0",
+          "name": "Chatsfly Postgres Database (Dev)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Stop as soon as the assistant row exists, or after ~42 s. Measuring the\n// elapsed time (instead of counting iterations) keeps the limit honest even if\n// a wait is longer than requested.\nconst rawDone = $json.done;\nconst done = rawDone === true || rawDone === 'true' || rawDone === 1 || rawDone === '1';\nconst startedAt = Date.parse($('Execute Workflow Trigger').item.json.startedAt || '');\nconst elapsed = Number.isFinite(startedAt) ? Date.now() - startedAt : Infinity;\nreturn [{ json: { shouldContinue: !done && elapsed < 42000 } }];"
+      },
+      "id": "e83d0ac5-7234-46b7-8d7a-c4acc7117206",
+      "name": "Should Continue?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "tk-continue",
+              "leftValue": "={{ $json.shouldContinue }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7ef30ac4-f08d-4d4d-899f-bd5da175f6d8",
+      "name": "Continue?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        880,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/v20.0/' + $('Execute Workflow Trigger').item.json.pageId + '/messages?access_token=' + $('Execute Workflow Trigger').item.json.pageAccessToken }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"recipient\": { \"id\": {{ JSON.stringify($('Execute Workflow Trigger').item.json.recipientId) }} }, \"sender_action\": \"typing_on\" }",
+        "options": {
+          "timeout": 3000
+        }
+      },
+      "id": "7295a883-5b50-4a5f-8719-fd9a688e285d",
+      "name": "Send Typing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1104,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "2165278e-108c-4421-bb49-3ba09f805b6e",
+      "name": "Stop",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        160
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Wait 7s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 7s": {
+      "main": [
+        [
+          {
+            "node": "Check Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Done": {
+      "main": [
+        [
+          {
+            "node": "Should Continue?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Continue?": {
+      "main": [
+        [
+          {
+            "node": "Continue?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Continue?": {
+      "main": [
+        [
+          {
+            "node": "Send Typing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Typing": {
+      "main": [
+        [
+          {
+            "node": "Wait 7s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "0f7b95b0-f4c2-48f7-9755-f21bf4bb2dcb",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a3dad0386a06cfe96bd97e23eccfa4fa3a908a0e24c84937245798268e35bbe5"
+  },
+  "nodeGroups": [],
+  "id": "uPTRzhBXbjvun61c",
+  "tags": []
+}

@@ -5,14 +5,11 @@
       "parameters": {
         "inputSource": "passthrough"
       },
-      "id": "d5150bdd-58a7-4cf8-a2f9-69db46c62b74",
+      "id": "0db53c68-505d-42be-9c25-4bd53126546d",
       "name": "When Called by Platform",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
-      "position": [
-        0,
-        1360
-      ]
+      "position": [-4928, -288]
     },
     {
       "parameters": {
@@ -20,18 +17,15 @@
         "query": "SELECT c.\"chatbotId\", c.\"userId\", c.\"workspaceId\", CASE c.\"model\" WHEN 'fast' THEN COALESCE(NULLIF(ai_settings.\"value\" #>> '{quickSetup,fastModel}', ''), 'google/gemini-2.5-flash-lite') WHEN 'smart' THEN COALESCE(NULLIF(ai_settings.\"value\" #>> '{quickSetup,smartModel}', ''), 'openai/gpt-4o-mini') WHEN 'genius' THEN COALESCE(NULLIF(ai_settings.\"value\" #>> '{quickSetup,geniusModel}', ''), 'openai/gpt-4o') ELSE c.\"model\" END AS \"model\", c.\"systemPrompt\", c.\"agentRole\", c.\"agentInstructions\", business.\"name\" AS \"workspaceName\", business.\"businessProfile\", COALESCE(w.\"corePrompt\", '') AS \"workspaceCorePrompt\", w.\"rulesJson\" AS \"workspaceRulesJson\", COALESCE((SELECT json_agg(json_build_object('id', offer.\"id\", 'code', offer.\"code\", 'title', offer.\"title\", 'type', offer.\"type\", 'value', offer.\"value\", 'minOrder', offer.\"minOrder\", 'startsAt', offer.\"startsAt\", 'expiresAt', offer.\"expiresAt\")) FROM \"ecommerce\".\"MerchantCoupon\" offer WHERE offer.\"workspaceId\" = c.\"workspaceId\" AND offer.\"active\" = true AND (offer.\"startsAt\" IS NULL OR offer.\"startsAt\" <= NOW()) AND (offer.\"expiresAt\" IS NULL OR offer.\"expiresAt\" >= NOW())), '[]'::json) AS \"activeOffers\", c.\"temperature\", c.\"maxTokens\", c.\"chatbotMode\", u.\"plan\", u.\"creditsBalance\", ec.\"productSheetUrl\", ec.\"productSheetName\" FROM \"chatbot\".\"Chatbot\" c JOIN \"app_auth\".\"User\" u ON c.\"userId\" = u.\"userId\" LEFT JOIN \"app_auth\".\"Workspace\" business ON business.\"workspaceId\" = c.\"workspaceId\" LEFT JOIN \"app_auth\".\"WorkspaceAISettings\" w ON w.\"workspaceId\" = c.\"workspaceId\" LEFT JOIN \"admin\".\"PlatformSetting\" ai_settings ON ai_settings.\"key\" = 'ai_credit_rules' LEFT JOIN LATERAL (\n  SELECT config.\"productSheetUrl\", config.\"productSheetName\"\n  FROM \"ecommerce\".\"EcommerceConfig\" config\n  WHERE config.\"workspaceId\" = c.\"workspaceId\"\n     OR (config.\"workspaceId\" IS NULL AND config.\"chatbotId\" = c.\"chatbotId\")\n  ORDER BY CASE WHEN config.\"workspaceId\" = c.\"workspaceId\" THEN 0 ELSE 1 END, config.\"createdAt\" ASC\n  LIMIT 1\n) ec ON TRUE WHERE c.\"chatbotId\" = '{{ $('When Called by Platform').first().json.chatbotId }}' LIMIT 1;",
         "options": {}
       },
-      "id": "f0607b4f-09d0-4106-b88e-34a833137506",
+      "id": "03784770-15c1-4a28-a71c-adbbc1f665b9",
       "name": "Fetch Bot Config",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
-      "position": [
-        240,
-        1360
-      ],
+      "position": [-4688, -288],
       "credentials": {
         "postgres": {
           "id": "70XegDcg4MAX0bqs",
-          "name": "Chatsfly Postgres Database"
+          "name": "Chatsfly Postgres Database (Live)"
         }
       }
     },
@@ -41,18 +35,15 @@
         "query": "INSERT INTO \"chatbot\".\"ChatSession\" (\"id\",\"chatbotId\",\"sessionId\",\"platform\",\"isActive\",\"createdAt\",\"updatedAt\") VALUES (gen_random_uuid()::text, '{{ $('When Called by Platform').first().json.chatbotId }}', '{{ $('When Called by Platform').first().json.sessionId }}', '{{ $('When Called by Platform').first().json.platform || 'web' }}', true, NOW(), NOW()) ON CONFLICT (\"chatbotId\",\"sessionId\") DO UPDATE SET \"updatedAt\" = NOW() RETURNING \"isActive\", \"isAiBlocked\";",
         "options": {}
       },
-      "id": "fd6138d5-c177-4813-89dd-b9d3e1727515",
+      "id": "c3e1d18b-a94f-4f8f-8fa6-7f86d7a0b731",
       "name": "Ensure Session",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
-      "position": [
-        480,
-        1360
-      ],
+      "position": [-4448, -288],
       "credentials": {
         "postgres": {
           "id": "70XegDcg4MAX0bqs",
-          "name": "Chatsfly Postgres Database"
+          "name": "Chatsfly Postgres Database (Live)"
         }
       }
     },
@@ -145,14 +136,11 @@
         },
         "options": {}
       },
-      "id": "fe850fe5-5a40-4a80-9cb2-056aec10e72a",
+      "id": "72d7f4dd-d538-4a09-a2d7-8695e4a9b85e",
       "name": "Media Router",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.4,
-      "position": [
-        1936,
-        1360
-      ]
+      "position": [-2992, -288]
     },
     {
       "parameters": {
@@ -168,14 +156,11 @@
         },
         "options": {}
       },
-      "id": "b5ac6a33-58b0-4c43-af66-3fbc047b9313",
+      "id": "eefe1581-ace6-440c-a14b-9e49251cdb89",
       "name": "Text Message",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [
-        2176,
-        1200
-      ]
+      "position": [-2752, -448]
     },
     {
       "parameters": {
@@ -189,28 +174,22 @@
           "timeout": 15000
         }
       },
-      "id": "cc65f258-1fe8-418a-8477-2f32679c321c",
+      "id": "6cb596f9-71e9-4269-8553-c075d45d6720",
       "name": "Download Image",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        2176,
-        1440
-      ],
+      "position": [-2752, -208],
       "onError": "continueErrorOutput"
     },
     {
       "parameters": {
         "jsCode": "const binaryData = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst base64Data = binaryData.toString('base64');\nreturn {\n  json: {\n    ...$input.item.json,\n    imageBase64: base64Data,\n    mimeType: $binary.data.mimeType || 'image/jpeg'\n  }\n};"
       },
-      "id": "3f6af5ad-1dbb-4f9e-b21a-3cec46dc9ff0",
+      "id": "c9b69bcc-fa34-46af-bbcc-29b00c72e652",
       "name": "Code in JavaScript",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        2416,
-        1360
-      ],
+      "position": [-2512, -288],
       "onError": "continueErrorOutput"
     },
     {
@@ -235,14 +214,11 @@
           "timeout": 45000
         }
       },
-      "id": "8e4dbfe4-a5a6-4113-9291-60e499f3aaf9",
+      "id": "35831499-f2f3-4791-86df-6f9902e4708a",
       "name": "Gemini Vision",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        2656,
-        1360
-      ],
+      "position": [-2272, -288],
       "credentials": {
         "httpHeaderAuth": {
           "id": "SMRPtFZLE6imhqQV",
@@ -265,14 +241,11 @@
         },
         "options": {}
       },
-      "id": "02983b18-cbd6-4688-baf9-32851162c291",
+      "id": "6ee1a64b-cc59-4394-ad80-064d0550dba5",
       "name": "Set Image Message",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [
-        2896,
-        1360
-      ]
+      "position": [-2032, -288]
     },
     {
       "parameters": {
@@ -286,14 +259,11 @@
           "timeout": 15000
         }
       },
-      "id": "ee829204-c1a4-43a2-9ce3-b5594765b968",
+      "id": "35e7d3ec-3d81-4454-b8c6-cc14fa3cb0b6",
       "name": "Download Audio",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        2176,
-        1568
-      ],
+      "position": [-2752, -80],
       "onError": "continueErrorOutput"
     },
     {
@@ -318,14 +288,11 @@
           "timeout": 45000
         }
       },
-      "id": "0243e13b-c5de-4a0c-a70f-a66986814946",
+      "id": "adccf3dc-23f8-421f-8853-145735468264",
       "name": "Gemini Transcribe",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        2896,
-        1568
-      ],
+      "position": [-2032, -80],
       "credentials": {
         "httpHeaderAuth": {
           "id": "SMRPtFZLE6imhqQV",
@@ -348,28 +315,22 @@
         },
         "options": {}
       },
-      "id": "ceb3c281-8953-402d-93c7-e69f4a8fe067",
+      "id": "c9afd8ea-6402-489e-b5a7-f42b7212dc60",
       "name": "Set Audio Message",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [
-        3136,
-        1568
-      ]
+      "position": [-1792, -80]
     },
     {
       "parameters": {
         "mode": "runOnceForEachItem",
         "jsCode": "// ─────────────────────────────────────────────────────────────────────────────\n// Merge Media\n// Every media branch ends here, so this is where the turn is described once:\n//   • content   — what the merchant should read in the inbox\n//   • mediaUrl  — a durable copy of what the customer sent, if one was stored\n//   • mediaType — 'image' | 'audio' | 'text'\n// ─────────────────────────────────────────────────────────────────────────────\n\nconst item = $input.item.json;\nconst payload = $('When Called by Platform').first().json;\n\nconst resolvedMessage = item.resolvedMessage || '';\nconst originalMessage = String(payload.userMessage || '').trim();\nconst platformMessageId = String(payload.messageId || '');\nconst replyToMessageId = String(payload.replyToMessageId || '');\n\n// A card tap arrives as [ORDER_CARD:<productId>]. The marker is for the agent,\n// so it is stripped from the copy the merchant sees in the inbox only.\nconst displayMessage = originalMessage.replace(/\\[ORDER_CARD:[^\\]]*\\]/gi, '').trim();\n\n// A photo or voice note carries no text of its own, so the description or\n// transcript is all there is to show until the attachment loads. When the\n// customer did type something, those are their own words and win.\nconst content = displayMessage || (originalMessage ? '🛒 Order' : resolvedMessage);\n\n// Asking a node that did not run is how n8n reports \"this branch did not\n// execute\" — so the failure itself is the answer.\nconst uploadedUrl = (nodeName) => {\n  try {\n    const url = $(nodeName).first().json.cloudinaryUrl;\n    return typeof url === 'string' && url ? url : '';\n  } catch (err) {\n    return '';\n  }\n};\n\nconst mediaUrl =\n  uploadedUrl('Merge Image Upload') ||\n  uploadedUrl('Merge Audio Upload');\n\n// Without a durable URL the inbox must fall back to text, otherwise it would\n// try to render an attachment that no longer exists.\nconst mediaType = mediaUrl ? (payload.mediaType === 'image' ? 'image' : 'audio') : 'text';\n\n// ── Billing ────────────────────────────────────────────────────────────────\n// The gateway meters each provider request directly. A photo whose download\n// failed still gets a reply, but no provider media call ran.\nconst geminiAnswered = (nodeName) => {\n  try {\n    const out = $(nodeName).first().json;\n    return !!(out && Array.isArray(out.choices) && out.choices[0]?.message?.content);\n  } catch (err) {\n    return false;\n  }\n};\n\nconst isImage = geminiAnswered('Gemini Vision');\n\nconst audioBytes = (() => {\n  try {\n    const size = $('Normalize Audio Type').first().json.audioBytes;\n    return typeof size === 'number' && size > 0 ? size : 0;\n  } catch (err) {\n    return 0;\n  }\n})();\n\n// Voice notes are 16 kHz mono, so size converts to duration at 16,000 bits per\n// second. A minute is what the platform's credit rule is priced in.\nconst audioMinutes = geminiAnswered('Gemini Transcribe') && audioBytes > 0\n  ? (audioBytes * 8) / 16000 / 60\n  : 0;\n\n// Ready-to-inject SQL literals: the URL comes from Cloudinary, but escaping it\n// here keeps the query below free of hand-built quotes.\nconst sqlLiteral = (value) => \"'\" + String(value).replace(/'/g, \"''\") + \"'\";\n\nreturn {\n  json: {\n    content,\n    resolvedMessage,\n    mediaUrl,\n    mediaType,\n    mediaUrlSql: mediaUrl ? sqlLiteral(mediaUrl) : 'NULL',\n    mediaTypeSql: mediaUrl ? sqlLiteral(mediaType) : 'NULL',\n    platformMessageIdSql: platformMessageId ? sqlLiteral(platformMessageId) : 'NULL',\n    replyToMessageIdSql: replyToMessageId ? sqlLiteral(replyToMessageId) : 'NULL',\n    audioBytes,\n    isImage,\n    audioMinutes\n  }\n};"
       },
-      "id": "53dc0036-d2aa-4426-a4c4-7064208739e8",
+      "id": "22a06101-3e7d-41ab-a6b4-cf900315e1cf",
       "name": "Merge Media",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        3136,
-        1360
-      ]
+      "position": [-1792, -288]
     },
     {
       "parameters": {
@@ -391,14 +352,11 @@
         "jsonBody": "={{ ({ model: 'chatsfly/' + $('When Called by Platform').first().json.chatbotId + '/google/gemini-embedding-001', input: $('Merge Media').first().json.resolvedMessage }) }}",
         "options": {}
       },
-      "id": "363b0b8b-3795-4619-b457-576a3a0c90ab",
+      "id": "f2667a11-2457-40a1-a70c-6f2bb8ab6051",
       "name": "Embed Query",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        3376,
-        1360
-      ],
+      "position": [-1552, -288],
       "credentials": {
         "httpHeaderAuth": {
           "id": "SMRPtFZLE6imhqQV",
@@ -412,18 +370,15 @@
         "query": "WITH search_terms AS (\n  SELECT ARRAY[{{ String($('Merge Media').first().json.resolvedMessage || '').toLocaleLowerCase().match(/[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}]*(?:[-_][\\p{L}\\p{M}\\p{N}]+)*/gu)?.filter(term => term.length >= 3 && !['about','are','can','does','for','from','how','please','tell','the','what','when','where','which','who','why','with'].includes(term)).filter((term, index, terms) => terms.indexOf(term) === index).slice(0, 12).map(term => \"'\" + term.replace(/'/g, String.fromCharCode(39,39)) + \"'\").join(',') || \"''\" }}]::text[] AS terms,\n  websearch_to_tsquery('simple'::regconfig, '{{ String($('Merge Media').first().json.resolvedMessage || '').replace(/'/g, String.fromCharCode(39,39)) }}') AS query\n), semantic_candidates AS (\n  SELECT ranked.id, ranked.content, ranked.\"sourceName\", ranked.distance,\n    ranked.result_rank AS \"semanticRank\", NULL::bigint AS \"keywordRank\", 'semantic'::text AS \"matchType\"\n  FROM (\n    SELECT chunk.id, chunk.content, source.name AS \"sourceName\",\n      chunk.embedding <=> '[{{ $json.data[0].embedding.join(',') }}]'::vector AS distance,\n      ROW_NUMBER() OVER (ORDER BY chunk.embedding <=> '[{{ $json.data[0].embedding.join(',') }}]'::vector ASC) AS result_rank\n    FROM \"chatbot\".\"Chunk\" chunk\n    JOIN \"chatbot\".\"Source\" source\n      ON source.\"sourceId\" = COALESCE(chunk.\"sourceId\", chunk.metadata->>'sourceId')\n      AND source.\"ingestionStatus\" = 'ready'\n    WHERE chunk.embedding IS NOT NULL\n      AND NOT EXISTS (\n        SELECT 1\n        FROM \"chatbot\".\"WorkspaceKnowledgeItem\" archived_item\n        WHERE archived_item.\"sourceId\" = source.\"sourceId\"\n          AND archived_item.archived = true\n      )\n      AND (chunk.\"chatbotId\" = '{{ $('When Called by Platform').first().json.chatbotId }}'\n        OR chunk.metadata->>'chatbotId' = '{{ $('When Called by Platform').first().json.chatbotId }}'\n        OR (source.\"workspaceId\" = '{{ $('Fetch Bot Config').first().json.workspaceId }}' AND source.\"isGlobal\" = true))\n    ORDER BY distance ASC\n    LIMIT 15\n  ) ranked\n), keyword_candidates AS (\n  SELECT ranked.id, ranked.content, ranked.\"sourceName\", NULL::double precision AS distance,\n    NULL::bigint AS \"semanticRank\", ranked.result_rank AS \"keywordRank\", 'keyword'::text AS \"matchType\"\n  FROM (\n    SELECT chunk.id, chunk.content, source.name AS \"sourceName\",\n      ROW_NUMBER() OVER (\n        ORDER BY ts_rank_cd(to_tsvector('simple'::regconfig, chunk.content), search_terms.query) DESC,\n          term_matches.match_count DESC, chunk.id\n      ) AS result_rank\n    FROM \"chatbot\".\"Chunk\" chunk\n    JOIN \"chatbot\".\"Source\" source\n      ON source.\"sourceId\" = COALESCE(chunk.\"sourceId\", chunk.metadata->>'sourceId')\n      AND source.\"ingestionStatus\" = 'ready'\n    CROSS JOIN search_terms\n    CROSS JOIN LATERAL (\n      SELECT COUNT(*)::int AS match_count\n      FROM unnest(search_terms.terms) AS term(term)\n      WHERE char_length(term.term) >= 3 AND chunk.content ILIKE '%' || term.term || '%'\n    ) term_matches\n    WHERE (\n        (numnode(search_terms.query) > 0 AND to_tsvector('simple'::regconfig, chunk.content) @@ search_terms.query)\n        OR term_matches.match_count > 0\n      )\n      AND NOT EXISTS (\n        SELECT 1\n        FROM \"chatbot\".\"WorkspaceKnowledgeItem\" archived_item\n        WHERE archived_item.\"sourceId\" = source.\"sourceId\"\n          AND archived_item.archived = true\n      )\n      AND (chunk.\"chatbotId\" = '{{ $('When Called by Platform').first().json.chatbotId }}'\n        OR chunk.metadata->>'chatbotId' = '{{ $('When Called by Platform').first().json.chatbotId }}'\n        OR (source.\"workspaceId\" = '{{ $('Fetch Bot Config').first().json.workspaceId }}' AND source.\"isGlobal\" = true))\n    ORDER BY ts_rank_cd(to_tsvector('simple'::regconfig, chunk.content), search_terms.query) DESC,\n      term_matches.match_count DESC, chunk.id\n    LIMIT 15\n  ) ranked\n), fused_candidates AS (\n  SELECT id, MAX(content) AS content, MAX(\"sourceName\") AS \"sourceName\",\n    MIN(distance) AS distance, MIN(\"keywordRank\") AS \"keywordRank\",\n    SUM(1.0 / (60.0 + CASE \"matchType\" WHEN 'semantic' THEN \"semanticRank\" ELSE \"keywordRank\" END)) AS hybrid_score\n  FROM (\n    SELECT * FROM semantic_candidates\n    UNION ALL\n    SELECT * FROM keyword_candidates\n  ) candidates\n  GROUP BY id\n), knowledge AS (\n  SELECT content, false AS \"isQuotedContext\", \"sourceName\", distance, \"keywordRank\", hybrid_score AS \"hybridScore\"\n  FROM fused_candidates\n  ORDER BY hybrid_score DESC, distance ASC NULLS LAST, \"keywordRank\" ASC NULLS LAST\n  LIMIT 15\n), quoted AS (\n  SELECT \"content\", true AS \"isQuotedContext\", NULL::text AS \"sourceName\", NULL::double precision AS distance,\n    NULL::bigint AS \"keywordRank\", NULL::double precision AS \"hybridScore\"\n  FROM \"chatbot\".\"ChatMessage\"\n  WHERE \"chatbotId\" = '{{ $('When Called by Platform').first().json.chatbotId }}'\n    AND \"sessionId\" = '{{ $('When Called by Platform').first().json.sessionId }}'\n    AND \"platformMessageId\" = '{{ String($('When Called by Platform').first().json.replyToMessageId || '').replace(/'/g, String.fromCharCode(39,39)) }}'\n    AND '{{ $('When Called by Platform').first().json.replyToMessageId || '' }}' <> ''\n  ORDER BY \"timestamp\" DESC\n  LIMIT 1\n)\nSELECT content, \"isQuotedContext\", \"sourceName\", distance, \"keywordRank\", \"hybridScore\" FROM knowledge\nUNION ALL\nSELECT content, \"isQuotedContext\", \"sourceName\", distance, \"keywordRank\", \"hybridScore\" FROM quoted;",
         "options": {}
       },
-      "id": "d88858aa-e5d4-4eb8-a535-32c12b1bc17b",
+      "id": "d364a529-a013-492e-aa2a-3d90caaba3ff",
       "name": "RAG Search",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
-      "position": [
-        3616,
-        1360
-      ],
+      "position": [-1312, -288],
       "credentials": {
         "postgres": {
           "id": "70XegDcg4MAX0bqs",
-          "name": "Chatsfly Postgres Database"
+          "name": "Chatsfly Postgres Database (Live)"
         }
       }
     },
@@ -431,27 +386,21 @@
       "parameters": {
         "jsCode": "const rows = $input.all().map((row) => row.json);\nconst quoted = rows.filter((row) => row.isQuotedContext && typeof row.content === 'string' && row.content.trim());\nconst relevant = rows\n  .filter((row) => !row.isQuotedContext && typeof row.content === 'string' && row.content.trim() && ((row.distance !== null && row.distance !== undefined && Number.isFinite(Number(row.distance)) && Number(row.distance) <= 0.65) || row.keywordRank !== null && row.keywordRank !== undefined))\n  .sort((left, right) => Number(right.hybridScore || 0) - Number(left.hybridScore || 0))\n  .slice(0, 10);\nlet usedChars = 0;\nconst selected = relevant.flatMap((row) => {\n  const sourceName = typeof row.sourceName === 'string' && row.sourceName.trim() ? 'Source: ' + row.sourceName.trim() + '\\n' : '';\n  const content = sourceName + row.content.trim();\n  if (usedChars + content.length > 7000) return [];\n  usedChars += content.length;\n  return [{ json: { ...row, content } }];\n});\nconst contextRows = [...selected, ...quoted.map((row) => ({ json: row }))];\nreturn contextRows.length ? contextRows : [{ json: { content: '', isQuotedContext: false } }];"
       },
-      "id": "4528f0ad-cea9-43d5-9d46-915486d7a106",
+      "id": "3ca6075f-b789-4640-8b77-ec6a93daee32",
       "name": "Filter Relevant Context",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        3744,
-        1360
-      ]
+      "position": [-1184, -288]
     },
     {
       "parameters": {
         "jsCode": "const rows = $input.all().map((row) => row.json);\nconst knowledgeContext = rows.filter((row) => !row.isQuotedContext).map((row) => row.content).filter(Boolean).join('\\n\\n---\\n\\n');\nconst quotedContext = rows.find((row) => row.isQuotedContext)?.content || '';\nconst config = $('Fetch Bot Config').first().json;\nlet rules = config.workspaceRulesJson || {};\nif (typeof rules === 'string') {\n  try { rules = JSON.parse(rules); } catch { throw new Error('Workspace AI rules could not be parsed'); }\n}\nif (!rules || typeof rules !== 'object' || Array.isArray(rules)) throw new Error('Workspace AI rules must be an object');\nconst knownRuleKeys = ['brandVoice', 'languagePolicy', 'customerAddress', 'universalPolicies', 'boundaries'];\nif (!knownRuleKeys.some((key) => Object.prototype.hasOwnProperty.call(rules, key))) {\n  const legacyRules = Object.entries(rules).flatMap(([key, value]) => (Array.isArray(value) ? value : [value]).flatMap((entry) => {\n    if (typeof entry !== 'string' && typeof entry !== 'number' && typeof entry !== 'boolean') return [];\n    const content = String(entry).trim();\n    return content ? [key + ': ' + content] : [];\n  }));\n  rules = { universalPolicies: legacyRules };\n}\nconst list = (value) => Array.isArray(value) ? value.map((item) => String(item || '').trim()).filter(Boolean) : [];\nconst ruleSections = [\n  rules.brandVoice ? 'Brand voice and etiquette:\\n' + rules.brandVoice : '',\n  rules.languagePolicy ? 'Language policy:\\n' + rules.languagePolicy : '',\n  rules.customerAddress ? 'Customer address style:\\n' + rules.customerAddress : '',\n  list(rules.universalPolicies).length ? 'Universal business policies:\\n' + list(rules.universalPolicies).map((item) => '- ' + item).join('\\n') : '',\n  list(rules.boundaries).length ? 'Boundaries and prohibited claims:\\n' + list(rules.boundaries).map((item) => '- ' + item).join('\\n') : '',\n  Array.isArray(rules.customRules) ? rules.customRules.flatMap((rule) => {\n    if (!rule || typeof rule.label !== 'string' || typeof rule.instruction !== 'string' || !rule.instruction.trim()) return [];\n    return [rule.label.trim() + ':\\n' + rule.instruction.trim()];\n  }).join('\\n\\n') : '',\n  config.workspaceCorePrompt ? 'Additional company instructions:\\n' + config.workspaceCorePrompt : '',\n].filter(Boolean);\nlet agent = config.agentInstructions || {};\nif (typeof agent === 'string') { try { agent = JSON.parse(agent); } catch { throw new Error('Agent instructions could not be parsed'); } }\nif (!agent || typeof agent !== 'object' || Array.isArray(agent)) throw new Error('Agent instructions must be an object');\nconst role = String(config.agentRole || agent.role || '').replace(/_/g, ' ').trim();\nconst instructionSections = [role ? 'Assigned role: ' + role : '', agent.purpose ? 'Purpose:\\n' + String(agent.purpose) : '', agent.responsibilities ? 'Responsibilities:\\n' + String(agent.responsibilities) : '', agent.tone ? 'Response style:\\n' + String(agent.tone) : '', agent.handoff ? 'Human handoff:\\n' + String(agent.handoff) : '', agent.boundaries ? 'Boundaries:\\n' + String(agent.boundaries) : '', Array.isArray(agent.allowedFormSlugs) && agent.allowedFormSlugs.length ? 'Authorized custom forms: ' + agent.allowedFormSlugs.map(String).join(', ') + '. Do not submit records through any other form.' : 'No custom business forms are authorized for this Agent. Do not submit custom form records.'].filter(Boolean).join('\\n\\n');\nlet profile = config.businessProfile || {};\nif (typeof profile === 'string') { try { profile = JSON.parse(profile); } catch { throw new Error('Business profile could not be parsed'); } }\nif (!profile || typeof profile !== 'object' || Array.isArray(profile)) throw new Error('Business profile must be an object');\nconst deliveryPolicy = profile.deliveryPolicy && typeof profile.deliveryPolicy === 'object' && !Array.isArray(profile.deliveryPolicy) ? profile.deliveryPolicy : {};\nconst deliveryZones = Array.isArray(deliveryPolicy.zones) ? deliveryPolicy.zones : [];\nconst structuredDeliveryPolicy = [\n  ...deliveryZones.map((zone) => '- ' + String(zone.name || 'Delivery area') + ' (areas: ' + (Array.isArray(zone.areas) ? zone.areas.map(String).join(', ') : '') + '): charge ' + String(zone.charge) + ' ' + String(deliveryPolicy.currency || 'BDT') + '; estimated delivery ' + String(zone.fastestDays) + '-' + String(zone.slowestDays) + ' days.'),\n  deliveryPolicy.freeDeliveryMinimum !== null && deliveryPolicy.freeDeliveryMinimum !== undefined ? 'Free delivery applies when product subtotal is at least ' + String(deliveryPolicy.freeDeliveryMinimum) + ' ' + String(deliveryPolicy.currency || 'BDT') + '.' : ''\n].filter(Boolean).join('\\n');\nconst businessProfile = [\n  config.workspaceName ? 'Business name: ' + String(config.workspaceName) : '',\n  profile.description ? 'Business description: ' + String(profile.description) : '',\n  profile.phone ? 'Business phone: ' + String(profile.phone) : '',\n  profile.email ? 'Business email: ' + String(profile.email) : '',\n  profile.website ? 'Business website: ' + String(profile.website) : '',\n  profile.address ? 'Business address: ' + String(profile.address) : '',\n  profile.openingHours ? 'Opening hours: ' + String(profile.openingHours) : '',\n  profile.paymentMethods ? 'Accepted payment methods: ' + String(profile.paymentMethods) : '',\n  profile.deliveryDetails ? 'Delivery details: ' + String(profile.deliveryDetails) : '',\n  structuredDeliveryPolicy ? 'Verified structured delivery policy:\\n' + structuredDeliveryPolicy : ''\n].filter(Boolean).join('\\n') || '(no business profile details configured)';\nlet offers = config.activeOffers || [];\nif (typeof offers === 'string') { try { offers = JSON.parse(offers); } catch { throw new Error('Active offers could not be parsed'); } }\nif (!Array.isArray(offers)) throw new Error('Active offers must be a list');\nconst activeOffers = offers.map((offer) => {\n  if (!offer || typeof offer !== 'object') return '';\n  const value = offer.type === 'percentage' ? String(offer.value) + '%' : offer.type === 'free_shipping' ? 'free shipping' : String(offer.value) + ' BDT off';\n  return [String(offer.code || ''), offer.title ? String(offer.title) : '', value, Number(offer.minOrder) > 0 ? 'minimum order ' + String(offer.minOrder) + ' BDT' : '', offer.startsAt ? 'starts ' + String(offer.startsAt) : '', offer.expiresAt ? 'expires ' + String(offer.expiresAt) : ''].filter(Boolean).join(' ? ');\n}).filter(Boolean).join('\\n') || '(no active offers configured)';\nreturn [{ json: { knowledgeContext, quotedContext, workspaceRules: ruleSections.join('\\n\\n'), agentInstructions: instructionSections, businessProfile, activeOffers, resolvedMessage: $('Merge Media').first().json.resolvedMessage } }];"
       },
-      "id": "e4914e10-c0e5-4883-8473-2013dd80a82b",
+      "id": "ab6fc014-c522-4855-9330-d1690405d62f",
       "name": "Build Context",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        3856,
-        1360
-      ]
+      "position": [-1072, -288]
     },
     {
       "parameters": {
@@ -462,39 +411,33 @@
           "returnIntermediateSteps": true
         }
       },
-      "id": "740e068e-490e-4b6a-9a8b-0b6904e6ff39",
+      "id": "1947c5fb-9b1f-446e-82d9-e579d78f15cf",
       "name": "AI Agent",
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 1.7,
-      "position": [
-        4096,
-        1360
-      ],
+      "position": [-832, -288],
       "onError": "continueErrorOutput"
     },
     {
       "parameters": {
         "model": "={{ $('When Called by Platform').first().json.model || $('Fetch Bot Config').first().json.model }}",
         "options": {
+          "baseURL": "https://chatsfly.com/api/internal/ai-gateway/v1",
           "maxTokens": "={{ Number($('Fetch Bot Config').first().json.maxTokens) || 4096 }}",
           "temperature": "={{ $('Fetch Bot Config').first().json.temperature }}",
-          "baseURL": "https://chatsfly.com/api/internal/ai-gateway/v1",
           "maxRetries": 0,
           "extraBody": "={{ ({ metadata: { chatbotId: $('When Called by Platform').first().json.chatbotId, runId: String($execution.id) + ':chat', sessionId: $('When Called by Platform').first().json.sessionId, channel: $('When Called by Platform').first().json.channel || $('When Called by Platform').first().json.platform || 'web' }, usage: { include: true } }) }}"
         }
       },
-      "id": "b9ec424e-9430-4eb5-b1c1-098316f862f8",
+      "id": "e8e4b3d8-1199-41f6-8830-eb9d7d0e23f2",
       "name": "Wallet Gateway Chat Model",
       "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
       "typeVersion": 1,
-      "position": [
-        3936,
-        1648
-      ],
+      "position": [-992, 0],
       "credentials": {
         "openAiApi": {
-          "id": "PAYGWALLET000001",
-          "name": "ChatsFly Wallet Gateway"
+          "id": "FRy2cAUxjfNBvLp9",
+          "name": "OpenAI account"
         }
       }
     },
@@ -504,18 +447,15 @@
         "sessionKey": "={{ $('When Called by Platform').first().json.sessionId }}",
         "contextWindowLength": 20
       },
-      "id": "baeff6a8-1923-42cb-aa74-17e431e1bb34",
+      "id": "6c1f5fa7-0303-4881-a963-4293c6521f25",
       "name": "Postgres Chat Memory",
       "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
       "typeVersion": 1.3,
-      "position": [
-        4096,
-        1648
-      ],
+      "position": [-832, 0],
       "credentials": {
         "postgres": {
           "id": "70XegDcg4MAX0bqs",
-          "name": "Chatsfly Postgres Database"
+          "name": "Chatsfly Postgres Database (Live)"
         }
       }
     },
@@ -527,18 +467,15 @@
         "query": "SELECT \"productId\",\"name\",\"description\",\"price\",\"currency\",\"stock\",\"variants\",\"imageUrl\",\"imageUrls\" FROM \"ecommerce\".\"Product\" WHERE (\"workspaceId\" = '{{ $('Fetch Bot Config').first().json.workspaceId }}' OR (\"workspaceId\" IS NULL AND \"chatbotId\" = '{{ $('When Called by Platform').first().json.chatbotId }}')) AND \"isActive\" = true AND (\"name\" ILIKE '%' || '{{ String($fromAI('product_name', 'the product name, keyword or productId the customer asked about', 'string') || '').replace(/'/g, \"''\") }}' || '%' OR \"description\" ILIKE '%' || '{{ String($fromAI('product_name', 'the product name, keyword or productId the customer asked about', 'string') || '').replace(/'/g, \"''\") }}' || '%' OR \"productId\" = '{{ String($fromAI('product_name', 'the product name, keyword or productId the customer asked about', 'string') || '').replace(/'/g, \"''\") }}') LIMIT 10;",
         "options": {}
       },
-      "id": "b8bc4edd-7b7a-4a66-a274-dbbc926d0bbf",
+      "id": "fad67db4-5831-4074-8dae-e44b2301c9bb",
       "name": "Product Lookup",
       "type": "n8n-nodes-base.postgresTool",
       "typeVersion": 2.6,
-      "position": [
-        4256,
-        1648
-      ],
+      "position": [-672, 0],
       "credentials": {
         "postgres": {
           "id": "70XegDcg4MAX0bqs",
-          "name": "Chatsfly Postgres Database"
+          "name": "Chatsfly Postgres Database (Live)"
         }
       }
     },
@@ -556,14 +493,11 @@
           "timeout": 15000
         }
       },
-      "id": "7549977e-947f-4fe6-969b-c12f2939676b",
+      "id": "30dace96-4279-4359-8fa8-31969bd6d83b",
       "name": "Create Order",
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.2,
-      "position": [
-        4416,
-        1648
-      ],
+      "position": [-512, 0],
       "credentials": {
         "httpHeaderAuth": {
           "id": "SMRPtFZLE6imhqQV",
@@ -577,14 +511,11 @@
       "parameters": {
         "jsCode": "const rawOutput = $('AI Agent').first().json || {};\n\nconst raw = String(rawOutput.output || rawOutput.replyText || rawOutput.text || '');\n\n// Unwrap HTTP Request Tool output; n8n may wrap the response in response/body/data.\nconst parseToolObservation = (observation) => {\n  if (observation && typeof observation === 'object') return observation;\n  if (typeof observation !== 'string') return null;\n  try { return JSON.parse(observation); } catch (err) { return null; }\n};\nconst unwrapToolResult = (value) => {\n  if (Array.isArray(value)) {\n    for (const entry of value) {\n      const unwrapped = unwrapToolResult(entry);\n      if (unwrapped && typeof unwrapped.success === 'boolean') return unwrapped;\n    }\n    return null;\n  }\n  if (!value || typeof value !== 'object') return null;\n  if (typeof value.success === 'boolean') return value;\n  for (const key of ['response', 'body', 'data']) {\n    const unwrapped = unwrapToolResult(value[key]);\n    if (unwrapped) return unwrapped;\n  }\n  return null;\n};\nconst orderReceipt = (Array.isArray(rawOutput.intermediateSteps) ? rawOutput.intermediateSteps : [])\n  .filter((step) => {\n    const toolName = String(step?.action?.tool || '').replace(/_/g, ' ').trim().toLowerCase();\n    return toolName === 'create order';\n  })\n  .map((step) => unwrapToolResult(parseToolObservation(step.observation)))\n  .find((result) => result && result.success === true && result.orderReceipt && result.orderReceipt.template_type === 'receipt')\n  ?.orderReceipt || null;\n\n// [CARDS] productId1,productId2 is how the agent asks for a product carousel.\n// Only ids that survive validation are forwarded to SQL, so a hallucinated line\n// can never turn into SQL injection or an unbounded query.\n// A bare [CARDS] (no ids) is a browse request: Fetch Product Cards then\n// sends the catalogue. This is the safety net for 'what do you sell?' when\n// Product Lookup returned nothing the model could name.\nconst cardMatch = raw.match(/\\[CARDS\\][\\t]*([^\\n\\r]+)?/i);\nconst carouselIds =\n  cardMatch && cardMatch[1]\n    ? [...new Set(cardMatch[1].split(',').map((id) => id.trim()).filter((id) => /^[A-Za-z0-9_-]+$/.test(id)))].slice(0, 10)\n    : [];\nconst imgs = [];\nconst re = /\\[IMG\\]\\s*(\\S+)/g;\nlet m;\nwhile ((m = re.exec(raw)) !== null) imgs.push(m[1]);\nlet replyText = raw.replace(/\\[CARDS\\][\\t]*[^\\n\\r]*/gi, '').replace(/\\[IMG\\]\\s*\\S+/g, '').replace(/\\n{3,}/g, '\\n\\n').trim();\n\nconst model = $('Fetch Bot Config').first().json.model || 'unknown';\n\n// Only the branch that ran has an item; the failure is the answer.\nconst merge = (() => {\n  try {\n    return $('Merge Media').first().json;\n  } catch (err) {\n    return {};\n  }\n})();\n\n// Token count is a character-based ESTIMATE — it is only a fallback for the\n// billing API. The Wallet Gateway settles provider usage per request; this\n// execution-level estimate is retained only for callback compatibility. We do\n// NOT compute cost here: the gateway is the source of truth.\nconst systemPromptStr = String($('Fetch Bot Config').first().json.systemPrompt || '');\nconst knowledgeCtxStr = String($('Build Context').first().json.knowledgeContext || '');\nconst userMsgStr = String($('Merge Media').first().json.resolvedMessage || '');\n\n// Deterministic fallback for 'show me the photos' requests. The agent marker is\n// preferred, but a model that ignores it must not leave the customer with a\n// promise of images and no image: when the message explicitly asks for photos\n// in a text turn, Fetch Product Cards falls back to the catalogue (products\n// whose name appears in the message come first).\nconst mediaTypeForCards = String($('When Called by Platform').first().json.mediaType || 'text');\nconst asksForImages = /(?:^|[^a-z])(images?|photos?|pictures?|pics?|gallery)(?:[^a-z]|$)|ছবি|ফটো/i.test(userMsgStr);\nconst bengaliBrowseTerms = [String.fromCharCode(0x0995,0x09C0,0x0020,0x0995,0x09C0,0x0020,0x0986,0x099B,0x09C7), String.fromCharCode(0x0995,0x09BF,0x0020,0x0995,0x09BF,0x0020,0x0986,0x099B,0x09C7), String.fromCharCode(0x0995,0x09C0,0x0020,0x0995,0x09C0,0x0020,0x09AA,0x09CD,0x09B0,0x09CB,0x09A1,0x09BE,0x0995,0x09CD,0x099F), String.fromCharCode(0x0995,0x09C0,0x0020,0x0995,0x09C0,0x0020,0x09AA,0x09A3,0x09CD,0x09AF), String.fromCharCode(0x09B8,0x09AC,0x0020,0x09AA,0x09CD,0x09B0,0x09CB,0x09A1,0x09BE,0x0995,0x09CD,0x099F,0x0020,0x09A6,0x09C7,0x0996,0x09BE,0x0993), String.fromCharCode(0x09AA,0x09CD,0x09B0,0x09CB,0x09A1,0x09BE,0x0995,0x09CD,0x099F,0x0020,0x09A6,0x09C7,0x0996,0x09BE,0x0993)];\nconst isBroadBrowse = /\\b(?:catalog(?:ue)?|what (?:products|items) do you (?:sell|have)|show (?:me )?(?:all )?(?:products|items)|browse products)\\b/i.test(userMsgStr) || bengaliBrowseTerms.some((term) => userMsgStr.includes(term));\nconst wantsCards = cardMatch !== null || isBroadBrowse;\nconst sq = String.fromCharCode(39);\nconst userMessageSql = userMsgStr.replace(/\\s+/g, ' ').trim().slice(0, 500).replace(/'/g, sq + sq);\nconst quotedSnippetSql = String($('Build Context').first().json.quotedContext || '').slice(0, 500).replace(/'/g, sq + sq);\nconst quotedSnippetSqlLiteral = quotedSnippetSql ? sq + quotedSnippetSql + sq : 'NULL';\nconst fullInputStr = systemPromptStr + '\\n' + knowledgeCtxStr + '\\n' + userMsgStr;\n\n// Bengali tokenises far worse than Latin script — roughly one token per 1.7\n// characters against one per 3.8 — so a single divisor systematically\n// under-counts exactly the conversations this product exists for. The estimate\n// is still an estimate, but at least it is wrong in the same direction for both\n// languages instead of always cheapening Bengali.\nconst countTokens = (text) => {\n  const str = String(text || '');\n  const bengali = (str.match(/[\\u0980-\\u09FF]/g) || []).length;\n  const latin = str.length - bengali;\n  return Math.ceil(bengali / 1.7 + latin / 3.8);\n};\n\nconst promptTokens = countTokens(fullInputStr) + 1350;\nconst completionTokens = countTokens(raw);\nconst totalTokens = promptTokens + completionTokens;\n\n\n// A rule asked to speak before the agent does (\"send this, then let the AI\n// carry on\"). The Gate already rendered the text; prepending it here is what\n// makes that combination work — without it the canned message would be\n// silently dropped, because the reply the customer sees is this one.\n// try/catch because this workflow can also be run without the Gate present\n// (older import), and `$(...)` throws on an unexecuted node.\nlet gateText = \"\";\ntry {\n  gateText = $(\"Gate Decision\").first().json.gateText || \"\";\n} catch (err) {\n  gateText = \"\";\n}\nif (gateText) replyText = gateText + \"\\n\\n\" + replyText;\n\n\nreturn [{\n  json: {\n    replyText: replyText,\n    galleryImages: [...new Set(imgs)],\n    orderReceipt: orderReceipt || {},\n    // Empty string when the agent did not ask for cards; the SQL below handles\n    // that case without a second branch.\n    carouselIds: carouselIds,\n    carouselIdsSql: carouselIds.join(','),\n    // Passed to Fetch Product Cards. When the customer asked for photos but the\n    // agent emitted no marker, wantsCardsSql makes the SQL fall back to the\n    // catalogue instead of returning nothing.\n    wantsCardsSql: wantsCards ? '1' : '0',\n    asksForImagesSql: asksForImages ? '1' : '0',\n    isBroadBrowseSql: isBroadBrowse ? '1' : '0',\n    userMessageSql: userMessageSql,\n    quotedSnippetSqlLiteral: quotedSnippetSqlLiteral,\n    promptTokens: promptTokens,\n    completionTokens: completionTokens,\n    totalTokens: totalTokens,\n    tokensAreExact: false,\n    // Media add-ons, decided in Merge Media where both branches meet.\n    isImage: merge.isImage === true,\n    audioMinutes: Number(merge.audioMinutes) || 0,\n    llmCallCount: merge.isImage === true || Number(merge.audioMinutes) > 0 ? 2 : 1,\n    model: model,\n    timestamp: new Date().toISOString()\n  }\n}];"
       },
-      "id": "ea927c58-0fde-41c8-b69c-794bba77b7a8",
+      "id": "d931bdfc-d54e-4688-b506-0fa6061dd64d",
       "name": "Format Response",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        4576,
-        1360
-      ]
+      "position": [-352, -288]
     },
     {
       "parameters": {
@@ -592,19 +523,16 @@
         "query": "WITH catalog AS (\n  SELECT p.*,\n    position(lower(p.\"name\") in lower('{{ $('Format Response').first().json.userMessageSql }}')) > 0 AS named_in_message,\n    (SELECT max(m.\"timestamp\")\n     FROM \"chatbot\".\"ChatMessage\" m\n     WHERE m.\"chatbotId\" = '{{ $('When Called by Platform').first().json.chatbotId }}'\n       AND m.\"sessionId\" = '{{ $('When Called by Platform').first().json.sessionId }}'\n       AND m.\"role\" = 'assistant'\n       AND m.\"timestamp\" > NOW() - INTERVAL '7 days'\n       AND position(lower(p.\"name\") in lower(m.\"content\")) > 0) AS last_discussed_at\n  FROM \"ecommerce\".\"Product\" p\n  WHERE (p.\"workspaceId\" = '{{ $('Fetch Bot Config').first().json.workspaceId }}' OR (p.\"workspaceId\" IS NULL AND p.\"chatbotId\" = '{{ $('When Called by Platform').first().json.chatbotId }}'))\n    AND p.\"isActive\" = true\n), context_product AS (\n  SELECT c.\"productId\"\n  FROM catalog c\n  JOIN \"chatbot\".\"ChatMessage\" m\n    ON m.\"chatbotId\" = '{{ $('When Called by Platform').first().json.chatbotId }}'\n   AND m.\"sessionId\" = '{{ $('When Called by Platform').first().json.sessionId }}'\n   AND m.\"role\" = 'assistant'\n   AND m.\"timestamp\" = c.last_discussed_at\n  WHERE c.last_discussed_at IS NOT NULL\n  ORDER BY m.\"timestamp\" DESC, position(lower(c.\"name\") in lower(m.\"content\")) ASC\n  LIMIT 1\n), selected_products AS (\n  SELECT c.*\n  FROM catalog c\n  WHERE c.named_in_message\n     OR (\n       '{{ $('Format Response').first().json.asksForImagesSql }}' = '1'\n       AND '{{ $('Format Response').first().json.isBroadBrowseSql }}' = '0'\n       AND NOT EXISTS (SELECT 1 FROM catalog explicit WHERE explicit.named_in_message)\n       AND c.\"productId\" IN (SELECT contextual.\"productId\" FROM context_product contextual)\n     )\n), card_rows AS (\n  SELECT DISTINCT ON (lower(\"name\"))\n    \"productId\", \"name\", \"price\", \"currency\",\n    COALESCE(NULLIF(\"imageUrls\"[1], ''), NULLIF(\"imageUrl\", '')) AS \"imageUrl\",\n    \"postUrl\",\n    array_position(string_to_array('{{ $('Format Response').first().json.carouselIdsSql }}', ','), \"productId\") AS \"position\"\n  FROM catalog\n  WHERE COALESCE(NULLIF(\"imageUrls\"[1], ''), NULLIF(\"imageUrl\", '')) ~* '^https?://'\n    AND (\n      ((('{{ $('Format Response').first().json.wantsCardsSql }}' = '1' OR '{{ $('Format Response').first().json.carouselIdsSql }}' <> '') AND EXISTS (SELECT 1 FROM selected_products) AND \"productId\" IN (SELECT \"productId\" FROM selected_products))\n      OR (NOT EXISTS (SELECT 1 FROM selected_products)\n          AND \"productId\" = ANY(string_to_array('{{ $('Format Response').first().json.carouselIdsSql }}', ',')))\n      OR (NOT EXISTS (SELECT 1 FROM selected_products)\n          AND '{{ $('Format Response').first().json.carouselIdsSql }}' = ''\n          AND '{{ $('Format Response').first().json.wantsCardsSql }}' = '1'\n          AND ('{{ $('Format Response').first().json.isBroadBrowseSql }}' = '1' OR NOT EXISTS (SELECT 1 FROM catalog contextual WHERE contextual.last_discussed_at IS NOT NULL)))\n    )\n  ORDER BY lower(\"name\"),\n    (COALESCE(NULLIF(\"imageUrls\"[1], ''), NULLIF(\"imageUrl\", '')) ~* '^https://') DESC,\n    \"price\" NULLS LAST, \"productId\"\n)\nSELECT\n  COALESCE((SELECT json_agg(json_build_object(\n    'productId', card.\"productId\", 'name', card.\"name', 'price', card.\"price',\n    'currency', card.\"currency', 'imageUrl', card.\"imageUrl', 'postUrl', card.\"postUrl'\n  ) ORDER BY card.\"position\" NULLS LAST, card.\"name\") FROM card_rows card), '[]'::json) AS \"cards\",\n  COALESCE((\n    SELECT json_agg(gallery.image_url ORDER BY gallery.product_rank, gallery.image_rank)\n    FROM (\n      SELECT DISTINCT ON (p.\"productId\", images.image_url)\n        p.\"productId\", images.image_url,\n        CASE WHEN p.named_in_message THEN 0 ELSE 1 END AS product_rank,\n        images.image_rank\n      FROM selected_products p\n      CROSS JOIN LATERAL unnest(COALESCE(p.\"imageUrls\", ARRAY[]::text[]) || ARRAY[COALESCE(p.\"imageUrl\", '')]) WITH ORDINALITY AS images(image_url, image_rank)\n      WHERE '{{ $('Format Response').first().json.asksForImagesSql }}' = '1'\n        AND images.image_url ~* '^https?://'\n        AND NOT EXISTS (\n          SELECT 1 FROM \"chatbot\".\"ChatMessage\" sent\n          WHERE sent.\"chatbotId\" = '{{ $('When Called by Platform').first().json.chatbotId }}'\n            AND sent.\"sessionId\" = '{{ $('When Called by Platform').first().json.sessionId }}'\n            AND sent.\"mediaType\" = 'image'\n            AND sent.\"mediaUrl\" = images.image_url\n        )\n      ORDER BY p.\"productId\", images.image_url, images.image_rank\n      LIMIT 5\n    ) gallery\n  ), '[]'::json) AS \"productImages\";",
         "options": {}
       },
-      "id": "c4939666-43fd-4a92-a67e-2b67bc93738e",
+      "id": "d45c35aa-de6e-4219-b48b-b1154ac0699b",
       "name": "Fetch Product Cards",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
-      "position": [
-        4704,
-        1360
-      ],
+      "position": [-224, -288],
       "alwaysOutputData": true,
       "credentials": {
         "postgres": {
           "id": "70XegDcg4MAX0bqs",
-          "name": "Chatsfly Postgres Database"
+          "name": "Chatsfly Postgres Database (Live)"
         }
       },
       "onError": "continueRegularOutput",
@@ -616,18 +544,15 @@
         "query": "SELECT EXISTS(\n  SELECT 1 FROM \"ecommerce\".\"Order\"\n  WHERE (\"workspaceId\" = '{{ $('Fetch Bot Config').first().json.workspaceId }}' OR (\"workspaceId\" IS NULL AND \"chatbotId\" = '{{ $('When Called by Platform').first().json.chatbotId }}'))\n    AND \"sessionId\" = '{{ $('When Called by Platform').first().json.sessionId }}'\n    AND \"createdAt\" > NOW() - INTERVAL '2 minutes'\n) AS \"isOrderCreated\";",
         "options": {}
       },
-      "id": "9cf30f22-f5db-4d94-9808-dcd59a2f53c3",
+      "id": "a2c7d95a-d42b-4170-8bde-b1e5c78dea0e",
       "name": "Order Created Check",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
-      "position": [
-        4816,
-        1360
-      ],
+      "position": [-112, -288],
       "credentials": {
         "postgres": {
           "id": "70XegDcg4MAX0bqs",
-          "name": "Chatsfly Postgres Database"
+          "name": "Chatsfly Postgres Database (Live)"
         }
       }
     },
@@ -637,18 +562,15 @@
         "query": "UPDATE \"chatbot\".\"ChatSession\" SET \"lastMessage\" = '{{ $('Format Response').first().json.replyText.replace(/'/g, \"''\").slice(0, 500) }}', \"updatedAt\" = NOW() WHERE \"chatbotId\" = '{{ $('When Called by Platform').first().json.chatbotId }}' AND \"sessionId\" = '{{ $('When Called by Platform').first().json.sessionId }}';\n\nINSERT INTO \"chatbot\".\"ChatMessage\" (\"id\",\"chatbotId\",\"userId\",\"sessionId\",\"role\",\"content\",\"mediaUrl\",\"mediaType\",\"replyToMessageId\",\"replyToSnippet\",\"platformMessageId\",\"timestamp\")\nVALUES (gen_random_uuid()::text, '{{ $('When Called by Platform').first().json.chatbotId }}', '{{ $('Fetch Bot Config').first().json.userId }}', '{{ $('When Called by Platform').first().json.sessionId }}', 'user', '{{ $('Merge Media').first().json.content.replace(/'/g, \"''\") }}', {{ $('Merge Media').first().json.mediaUrlSql }}, {{ $('Merge Media').first().json.mediaTypeSql }}, {{ $('Merge Media').first().json.replyToMessageIdSql }}, {{ $('Format Response').first().json.quotedSnippetSqlLiteral }}, {{ $('Merge Media').first().json.platformMessageIdSql }}, NOW() - INTERVAL '1 second'), (gen_random_uuid()::text, '{{ $('When Called by Platform').first().json.chatbotId }}', '{{ $('Fetch Bot Config').first().json.userId }}', '{{ $('When Called by Platform').first().json.sessionId }}', 'assistant', '{{ $('Format Response').first().json.replyText.replace(/'/g, \"''\") }}', {{ Array.isArray($('Fetch Product Cards').first().json.cards) && $('Fetch Product Cards').first().json.cards.length > 0 ? String.fromCharCode(39) + JSON.stringify($('Fetch Product Cards').first().json.cards).replace(/'/g, String.fromCharCode(39,39)) + String.fromCharCode(39) : 'NULL' }}, {{ Array.isArray($('Fetch Product Cards').first().json.cards) && $('Fetch Product Cards').first().json.cards.length > 0 ? String.fromCharCode(39) + 'carousel' + String.fromCharCode(39) : 'NULL' }}, NULL, NULL, NULL, NOW());\n\nINSERT INTO \"chatbot\".\"ChatMessage\" (\"id\",\"chatbotId\",\"userId\",\"sessionId\",\"role\",\"content\",\"mediaUrl\",\"mediaType\",\"timestamp\")\nSELECT\n  gen_random_uuid()::text,\n  '{{ $('When Called by Platform').first().json.chatbotId }}',\n  '{{ $('Fetch Bot Config').first().json.userId }}',\n  '{{ $('When Called by Platform').first().json.sessionId }}',\n  'assistant',\n  '[Image]',\n  image_url,\n  'image',\n  NOW() + (image_rank * INTERVAL '1 millisecond')\nFROM jsonb_array_elements_text(\n  '{{ JSON.stringify([...new Set([...(Array.isArray($('Format Response').first().json.galleryImages) ? $('Format Response').first().json.galleryImages : []), ...(Array.isArray($('Fetch Product Cards').first().json.productImages) ? $('Fetch Product Cards').first().json.productImages : [])])]).replace(/'/g, \"''\") }}'::jsonb\n) WITH ORDINALITY AS images(image_url, image_rank)\nWHERE image_url ~* '^https?://';",
         "options": {}
       },
-      "id": "9b86627e-1b13-4702-87d5-d35f0903388b",
+      "id": "d0761a9a-6c52-4e22-9f7f-712b7856686c",
       "name": "Save Chat History",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
-      "position": [
-        5056,
-        1360
-      ],
+      "position": [128, -288],
       "credentials": {
         "postgres": {
           "id": "70XegDcg4MAX0bqs",
-          "name": "Chatsfly Postgres Database"
+          "name": "Chatsfly Postgres Database (Live)"
         }
       },
       "onError": "continueRegularOutput"
@@ -733,14 +655,11 @@
         },
         "options": {}
       },
-      "id": "97ad24bf-8c54-4978-89fc-34e2fc23ccf4",
+      "id": "07fbce16-f5b5-4f9d-8161-c9a24f75eca6",
       "name": "Return to Platform",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [
-        5536,
-        1360
-      ]
+      "position": [608, -288]
     },
     {
       "parameters": {
@@ -757,11 +676,8 @@
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        5280,
-        1360
-      ],
-      "id": "f3307b66-a93d-4f41-908f-ad2007a7b388",
+      "position": [352, -288],
+      "id": "ee854314-d47b-4f80-9041-a51c4e4549a1",
       "name": "Billing API",
       "alwaysOutputData": true,
       "credentials": {
@@ -776,14 +692,11 @@
       "parameters": {
         "jsCode": "// Collapse the engine's verdict into one boolean.\nconst gate = $input.item.json ?? {};\nconst ensureSession = $('Ensure Session')?.item?.json ?? {};\n\nconst sessionBlocked = ensureSession.isAiBlocked === true;\nconst sessionInactive = ensureSession.isActive === false;\n\nconst action = String(gate.action || \"continue\");\nconst muted = gate.muteAi === true || sessionBlocked || sessionInactive;\nconst continuesWithAi = gate.continueWithAi === true && !sessionBlocked && !sessionInactive;\n\nconst messages = Array.isArray(gate.messages) ? gate.messages : [];\nconst gateText = messages\n  .map((message) => (message && typeof message.text === \"string\" ? message.text : \"\"))\n  .filter(Boolean)\n  .join(\"\\n\\n\");\n\n// If muted or session is blocked/inactive or canned reply without continuation: skip AI\nconst skipAi = muted || (action === \"reply\" && !continuesWithAi);\n\nreturn [{ json: { ...gate, skipAi, gateText, sessionBlocked, sessionInactive } }];\n"
       },
-      "id": "75c08c91-cf88-41c2-b24d-0685acac2e5f",
+      "id": "601b6291-86f5-42a2-af4d-a7d5dd6dd338",
       "name": "Gate Decision",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        944,
-        1360
-      ]
+      "position": [-3984, -288]
     },
     {
       "parameters": {
@@ -809,14 +722,11 @@
         },
         "options": {}
       },
-      "id": "51a03ce2-9429-44d2-94a0-7531df5e9e35",
+      "id": "0b7e640e-3b4f-4743-99bd-bef7f99b60bb",
       "name": "Gate Reply?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [
-        1184,
-        1360
-      ],
+      "position": [-3744, -288],
       "notes": "true = a rule answered, skip the AI Agent. false = run the normal AI chain."
     },
     {
@@ -893,14 +803,11 @@
         },
         "options": {}
       },
-      "id": "fd10829d-513a-4228-87fe-4845c6f6f892",
+      "id": "2e218a86-e22d-41fc-a3ae-77be89442521",
       "name": "Gate Return",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [
-        1328,
-        1184
-      ],
+      "position": [-3600, -464],
       "notes": "billingOk=true means \"nothing further is owed for this turn\" — no LLM ran, so the charge is genuinely zero. It does NOT mean a billing call was made."
     },
     {
@@ -927,42 +834,33 @@
         },
         "options": {}
       },
-      "id": "9fe82449-a9c3-4128-b418-50f4c86ce869",
+      "id": "a2a49f81-5e7a-48ff-85c0-6fe15002e8aa",
       "name": "Quota Allowed?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [
-        1568,
-        1360
-      ],
+      "position": [-3360, -288],
       "notes": "true = run the AI. false = the platform explicitly refused. An unreadable answer counts as true — fail open, never mute a live conversation on a transient error.\n\nThe verdict rides in on `Automation Gate`'s response (`quota`), not on a node of its own: TASK-11 folded the quota pre-flight into the Gate so one intercontinental hop disappeared. `$json.quota` is undefined only on a version skew — an older Gate — and `undefined !== false` is true, which is the same fail-open rule as before."
     },
     {
       "parameters": {
         "jsCode": "// ─────────────────────────────────────────────────────────────────────────────\n// Quota Blocked Reply\n// The platform refused the AI call (credits exhausted, or the workspace was\n// suspended). This node is where the turn ends instead of at `Return to Platform`.\n//\n// It deliberately does NOT chain into Save Chat History or Billing API: no model\n// ran, so there is nothing to record and nothing to charge. `billingOk: true`\n// carries the same meaning it does on `Gate Return` — \"nothing further is owed\n// for this turn\" — which is what stops the caller from deducting anything.\n// ─────────────────────────────────────────────────────────────────────────────\nconst verdict = $input.item.json ?? {};\n// The customer-facing copy rides on the Gate's own answer now (`quota.replyText`)\n// rather than on a separate `Quota Check` node — TASK-11 folded that call into\n// `Automation Gate`, because it was a second round trip to the same platform.\n// The `verdict.replyText` fallback covers an older Gate node during a version skew.\nconst copy = verdict.quota?.replyText ?? verdict.replyText ?? {};\n\n// Which of the two copies to use. The AI Agent normally mirrors the customer's\n// own language, but on these paths no model runs — so the only signal left is\n// the script of the message the customer sent. Banglish (Bengali typed in Latin\n// letters) reads as English here, which is the safe way to be wrong: the English\n// copy is still a sentence a Bengali speaker understands.\nconst BENGALI = /[\\u0980-\\u09FF]/;\nconst userMessage = String($('When Called by Platform').first().json.userMessage || '');\nconst lang = BENGALI.test(userMessage) ? 'bn' : 'en';\n\n// Reached only if the platform answered without copy — i.e. a version skew.\n// Kept in English and kept short: it is the last resort, not the normal path.\nconst FALLBACK = \"Sorry, I can't reply right now. Please message again in a little while.\";\nconst replyText = copy[lang] || copy.en || FALLBACK;\n\nreturn [{ json: {\n  replyText,\n  galleryImages: [],\n  isOrderCreated: false,\n  promptTokens: 0,\n  completionTokens: 0,\n  totalTokens: 0,\n  costUsd: 0,\n  costBdt: 0,\n  creditsSpent: 0,\n  billingOk: true,\n  tokensAreExact: true\n} }];"
       },
-      "id": "3a1ed5af-c1f7-4e4e-9b3f-488e1c2e6034",
+      "id": "be19eaaa-9be4-4579-9663-4409204624eb",
       "name": "Quota Blocked Reply",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        1568,
-        1552
-      ],
+      "position": [-3360, -96],
       "notes": "Terminal node. No model ran, so nothing is billed and nothing is written to chat history."
     },
     {
       "parameters": {
         "jsCode": "// ─────────────────────────────────────────────────────────────────────────────\n// AI Failed Reply\n// The AI Agent itself threw — the reply could not be generated at all.\n//\n// Why this node exists at all: n8n's Wallet Gateway Chat Model sub-node cannot send\n// a provider `models: [...]` fallback list (it has no such field — see the\n// `Quota Guard` sticky note), so a dead model id, a provider outage or n8n's own\n// OpenRouter balance running dry have no second model to fall back to. Without\n// this branch those failures ended as *silence*: the workflow errored before\n// Format Response, the caller read an empty replyText, and on Facebook that\n// became a Graph API call with an empty text — a 400 the customer never sees.\n//\n// This node cannot make the answer happen; it makes the *silence* not happen.\n// ─────────────────────────────────────────────────────────────────────────────\n// The copy comes from the platform (the same JSON the blocked path uses), so the\n// customer-facing wording lives in one place. `try` because `$(...)` throws on a\n// node that did not run — the same guard Format Response uses for the Gate.\n//\n// ⚡ Asked of `Gate Decision`, not of a `Quota Check` node: TASK-11 folded the\n//    quota pre-flight into `Automation Gate` and deleted that node, and naming an\n//    unexecuted node throws. Put `Quota Check` back and this must change with it.\nlet copy = {};\ntry {\n  copy = $('Gate Decision').first().json.quota?.replyText ?? {};\n} catch (err) {\n  copy = {};\n}\n\n// Which of the two copies to use. The AI Agent normally mirrors the customer's\n// own language, but on these paths no model runs — so the only signal left is\n// the script of the message the customer sent. Banglish (Bengali typed in Latin\n// letters) reads as English here, which is the safe way to be wrong: the English\n// copy is still a sentence a Bengali speaker understands.\nconst BENGALI = /[\\u0980-\\u09FF]/;\nconst userMessage = String($('When Called by Platform').first().json.userMessage || '');\nconst lang = BENGALI.test(userMessage) ? 'bn' : 'en';\n\nconst FALLBACK = \"Sorry, I can't reply right now. Please message again in a little while.\";\nconst replyText = copy[lang] || copy.en || FALLBACK;\n\nreturn [{ json: {\n  replyText,\n  galleryImages: [],\n  isOrderCreated: false,\n  promptTokens: 0,\n  completionTokens: 0,\n  totalTokens: 0,\n  costUsd: 0,\n  costBdt: 0,\n  creditsSpent: 0,\n  billingOk: true,\n  tokensAreExact: true\n} }];"
       },
-      "id": "5d727d40-9ed6-4af4-982b-e3eb67d34d1c",
+      "id": "83563fe9-aa17-44cc-8815-c94cd5e1c3c6",
       "name": "AI Failed Reply",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        4576,
-        1552
-      ],
+      "position": [-352, -96],
       "notes": "Wired to the AI Agent's error output. Turns a hard failure into a sentence instead of silence."
     },
     {
@@ -972,11 +870,8 @@
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        2416,
-        1568
-      ],
-      "id": "befd2f3a-2564-4bb0-b144-e9ce9646d4e4",
+      "position": [-2512, -80],
+      "id": "a8acb285-2a33-455f-8d18-0adc8a1b9431",
       "name": "Normalize Audio Type",
       "onError": "continueErrorOutput"
     },
@@ -1006,11 +901,8 @@
       },
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [
-        2784,
-        1568
-      ],
-      "id": "e0896c44-b7d2-4d62-b984-6fc27bd9779e",
+      "position": [-2144, -80],
+      "id": "93c03674-39d6-4f32-aff8-5001c7f3a8a7",
       "name": "Audio Supported?"
     },
     {
@@ -1029,11 +921,8 @@
       },
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [
-        1936,
-        1872
-      ],
-      "id": "8ce1c4fd-0c5c-4868-9b03-20211cdae7a2",
+      "position": [-2992, 224],
+      "id": "78f934e2-337f-4edc-ae59-1fa36a50f9ac",
       "name": "Media Failed"
     },
     {
@@ -1062,11 +951,8 @@
       },
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [
-        2064,
-        1360
-      ],
-      "id": "f3d0f40c-f86b-45e6-82d6-f0b54b5c6a3c",
+      "position": [-2864, -288],
+      "id": "f38eca68-b541-4fa9-8191-92dfee59a9dd",
       "name": "Image Auth?"
     },
     {
@@ -1095,11 +981,8 @@
       },
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [
-        2064,
-        1568
-      ],
-      "id": "b1330b70-5506-46e0-b034-3b60f567056f",
+      "position": [-2864, -80],
+      "id": "07d2d13f-5a0b-43f8-b228-d5b971643ea6",
       "name": "Audio Auth?"
     },
     {
@@ -1123,14 +1006,11 @@
           "timeout": 15000
         }
       },
-      "id": "ba78e182-10b6-4705-ad35-03eef764bcac",
+      "id": "72608aab-4087-4ae3-92b8-6255bf051bb4",
       "name": "Download Image (Auth)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        2176,
-        1248
-      ],
+      "position": [-2752, -400],
       "onError": "continueErrorOutput"
     },
     {
@@ -1154,14 +1034,11 @@
           "timeout": 15000
         }
       },
-      "id": "7fe93df4-f58b-4f61-8109-5930c6f5cf25",
+      "id": "12e92d85-ae57-4874-a085-db04cedc781f",
       "name": "Download Audio (Auth)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        2176,
-        1680
-      ],
+      "position": [-2752, 32],
       "onError": "continueErrorOutput"
     },
     {
@@ -1190,11 +1067,8 @@
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        2416,
-        1200
-      ],
-      "id": "11e465d8-041e-425e-b0ea-e68151b851dc",
+      "position": [-2512, -448],
+      "id": "142d8a91-bda7-4488-8d57-248c608c6e32",
       "name": "Upload Image to Cloudinary",
       "credentials": {
         "httpBasicAuth": {
@@ -1230,11 +1104,8 @@
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        2544,
-        1568
-      ],
-      "id": "19b3100e-1638-47f2-ab95-31a101d4baa9",
+      "position": [-2384, -80],
+      "id": "bbbbfeb0-8ed8-42ef-b8ac-65c0be2106c7",
       "name": "Upload Audio to Cloudinary",
       "credentials": {
         "httpBasicAuth": {
@@ -1266,11 +1137,8 @@
       },
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [
-        480,
-        1600
-      ],
-      "id": "db9f2588-f50c-424d-bf7f-392ad4c89c67",
+      "position": [-4448, -48],
+      "id": "e3cff0e3-0986-49bb-b51a-0520f70d6e0b",
       "name": "Cloudinary Config"
     },
     {
@@ -1280,11 +1148,8 @@
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        2544,
-        1200
-      ],
-      "id": "f24fcd28-466f-4758-b703-72807a83136b",
+      "position": [-2384, -448],
+      "id": "09853392-4322-454a-8552-56333a245b7b",
       "name": "Merge Image Upload",
       "onError": "continueErrorOutput"
     },
@@ -1295,11 +1160,8 @@
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        2656,
-        1568
-      ],
-      "id": "74635fbf-caec-4f7f-98c5-a6d915df3417",
+      "position": [-2272, -80],
+      "id": "3742f670-0df3-46f3-b157-3a08b15c35af",
       "name": "Merge Audio Upload",
       "onError": "continueErrorOutput"
     },
@@ -1317,14 +1179,11 @@
           "timeout": 15000
         }
       },
-      "id": "fb206d88-a7dc-4e47-aee3-783dc1d98d38",
+      "id": "36962ec4-6cd6-42ce-8e16-8ec511294c5b",
       "name": "Save Custom Data",
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.2,
-      "position": [
-        4576,
-        1648
-      ],
+      "position": [-352, 0],
       "credentials": {
         "httpHeaderAuth": {
           "id": "SMRPtFZLE6imhqQV",
@@ -1348,14 +1207,11 @@
           "timeout": 15000
         }
       },
-      "id": "9196b53e-f631-40b5-ae79-8a23bdc7f35b",
+      "id": "200768cc-3ce3-410d-9bb4-292b6c4b58eb",
       "name": "Order Lookup",
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.2,
-      "position": [
-        4736,
-        1648
-      ],
+      "position": [-192, 0],
       "credentials": {
         "httpHeaderAuth": {
           "id": "SMRPtFZLE6imhqQV",
@@ -1378,14 +1234,11 @@
           "timeout": 10000
         }
       },
-      "id": "e3655ae5-e84e-4a63-aef8-3d66456a01d3",
+      "id": "065aa286-8356-44a0-8c22-e49c71da65b8",
       "name": "Automation Gate",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        704,
-        1360
-      ],
+      "position": [-4224, -288],
       "alwaysOutputData": true,
       "credentials": {
         "httpHeaderAuth": {
@@ -2041,7 +1894,7 @@
     "binaryMode": "separate",
     "availableInMCP": true
   },
-  "versionId": "b1eae4d2-9552-49c6-bde4-39521344cf61",
+  "versionId": "f588324c-02ca-4300-b8e5-0d2e9557cd1a",
   "meta": {
     "templateCredsSetupCompleted": true,
     "aiBuilderAssisted": true,

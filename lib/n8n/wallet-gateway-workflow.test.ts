@@ -28,7 +28,7 @@ describe("n8n Wallet Gateway contract", () => {
     const options = model.parameters.options as Record<string, unknown>;
 
     expect(model.type).toBe("@n8n/n8n-nodes-langchain.lmChatOpenAi");
-    expect(options.baseURL).toBe("https://chatsfly.com/api/internal/ai-gateway/v1");
+    expect(options.baseURL).toBe("https://dev.chatsfly.com/api/internal/ai-gateway/v1");
     expect(String(options.extraBody)).toContain("chatbotId");
     expect(String(options.extraBody)).toContain("runId");
     expect(String(options.extraBody)).toContain("json.platform || 'web'");
@@ -36,7 +36,7 @@ describe("n8n Wallet Gateway contract", () => {
 
     for (const name of ["Gemini Vision", "Gemini Transcribe", "Embed Query"]) {
       expect(String(getNode(workflow, name).parameters.url)).toContain(
-        "https://chatsfly.com/api/internal/ai-gateway/v1/"
+        "https://dev.chatsfly.com/api/internal/ai-gateway/v1/"
       );
       if (name !== "Embed Query") {
         expect(String(getNode(workflow, name).parameters.jsonBody)).toContain(

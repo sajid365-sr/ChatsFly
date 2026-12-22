@@ -1,0 +1,1206 @@
+{
+  "name": "Source-File-Upload (Dev)",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body;\nconst binary = $input.first().binary;\nconst id = body.sourceId || ('src_' + Math.random().toString(36).substr(2, 9) + Date.now().toString(36));\n\n// Binary থেকে file extension বের করা (Switch node এ সহজে ম্যাচ করার জন্য)\nlet fileExtension = '';\nif (binary && binary.file) {\n  fileExtension = (binary.file.fileExtension || '').toLowerCase();\n  if (!fileExtension && binary.file.fileName) {\n    const parts = binary.file.fileName.split('.');\n    fileExtension = parts.length > 1 ? parts[parts.length - 1].toLowerCase() : '';\n  }\n}\n\nreturn [{\n  json: {\n    sourceId: id,\n    chatbotId: body.chatbotId || null,\n    workspaceId: body.workspaceId || null,\n    isGlobal: body.isGlobal === true || body.isGlobal === 'true',\n    userId: body.userId,\n    type: body.type,\n    name: body.name || 'Untitled Source',\n    url: body.url,\n    fileExtension: fileExtension,\n    extractedText: typeof body.extractedText === 'string' ? body.extractedText : ''\n  },\n  binary: binary\n}];"
+      },
+      "id": "57bc2940-bb5d-487e-8e7b-1a6111c6ce32",
+      "name": "Generate IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        1104
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH removed_chunks AS (\n  DELETE FROM \"chatbot\".\"Chunk\"\n  WHERE \"sourceId\" = '{{ $json.sourceId }}'\n     OR metadata->>'sourceId' = '{{ $json.sourceId }}'\n)\nINSERT INTO \"chatbot\".\"Source\" (\"id\", \"sourceId\", \"chatbotId\", \"workspaceId\", \"isGlobal\", \"type\", \"name\", \"content\", \"charCount\", \"ingestionStatus\", \"createdAt\")\nVALUES (\n  '{{ $json.sourceId }}',\n  '{{ $json.sourceId }}',\n  NULLIF('{{ $json.chatbotId || \"\" }}', ''),\n  NULLIF('{{ $json.workspaceId || \"\" }}', ''),\n  {{ $json.isGlobal ? 'true' : 'false' }},\n  '{{ $json.type }}',\n  '{{ $json.name.replace(/'/g, \"''\") }}',\n  '{{ $json.fullText.replace(/'/g, \"''\") }}',\n  {{ $json.charCount }},\n  'processing',\n  NOW()\n)\nON CONFLICT (\"sourceId\") DO UPDATE SET\n  \"chatbotId\" = EXCLUDED.\"chatbotId\",\n  \"workspaceId\" = EXCLUDED.\"workspaceId\",\n  \"isGlobal\" = EXCLUDED.\"isGlobal\",\n  \"type\" = EXCLUDED.\"type\",\n  \"name\" = EXCLUDED.\"name\",\n  \"content\" = EXCLUDED.\"content\",\n  \"charCount\" = EXCLUDED.\"charCount\",\n  \"ingestionStatus\" = 'processing';",
+        "options": {}
+      },
+      "id": "0160d3ae-25a9-4a01-aed3-38eb6b31f128",
+      "name": "Insert into Source",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        640
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "WX5WZ3QKwp5Bsky0",
+          "name": "Chatsfly Postgres Database (Dev)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "sourceId",
+                "value": "={{ $json.sourceId }}"
+              },
+              {
+                "name": "chatbotId",
+                "value": "={{ $json.chatbotId }}"
+              },
+              {
+                "name": "workspaceId",
+                "value": "={{ $json.workspaceId }}"
+              },
+              {
+                "name": "type",
+                "value": "document"
+              }
+            ]
+          }
+        }
+      },
+      "id": "9ab15f7e-f7e9-433a-a1fe-3bb89809da08",
+      "name": "Convert to Documents",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "chunkOverlap": 200,
+        "options": {}
+      },
+      "id": "c692d1f7-dca5-4859-b2fb-da0849c910f8",
+      "name": "Recursive Character Text Splitter",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        2000,
+        1072
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalize Text1 নোড থেকে ডাটা নেওয়া হচ্ছে\nconst item = $('Normalize Text1').item.json; \n\n// LangChain documentDefaultDataLoader সবসময় 'pageContent' field খোঁজে\n// তাই fullText কে pageContent নামে পাস করতে হবে, না হলে embedding empty হয়\nreturn [{\n    json: {\n        pageContent: item.fullText,\n        sourceId: item.sourceId,\n        chatbotId: item.chatbotId,\n        workspaceId: item.workspaceId\n    }\n}];\n"
+      },
+      "id": "e4bbc912-8c74-410e-85ba-34d7ca7ce6b3",
+      "name": "Prep for Vector Store",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "chatsfly-dev-ingest",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "305ff8ce-a0fd-419b-90e5-75f008495ad5",
+      "name": "Ingest Webhook1",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        1104
+      ],
+      "webhookId": "70b8c34b-6a34-4c14-a9ec-4782385c4bd7"
+    },
+    {
+      "parameters": {
+        "jsCode": "const source = $('Generate IDs').item.json;\nconst items = $input.all();\nconst isTabular = ['xlsx', 'xls', 'csv'].includes(String(source.fileExtension || '').toLowerCase());\nconst cellText = (value) => {\n  if (value === null || value === undefined) return '';\n  if (typeof value === 'string') return value.replace(/\\u0000/g, '').trim();\n  if (typeof value === 'object') return JSON.stringify(value);\n  return String(value);\n};\nlet texts = [];\n\nif (typeof source.extractedText === 'string' && source.extractedText.trim()) {\n  texts.push(source.extractedText.trim());\n} else if (isTabular) {\n  const rows = items.map((item) => {\n    let row = item.json;\n    if (row && typeof row === 'object' && !Array.isArray(row)) {\n      if (row.row && typeof row.row === 'object' && !Array.isArray(row.row)) row = row.row;\n      else if (row.data && typeof row.data === 'object' && !Array.isArray(row.data)) row = row.data;\n    }\n    return row;\n  }).filter((row) => row && typeof row === 'object' && !Array.isArray(row));\n  const columns = [...new Set(rows.flatMap((row) => Object.keys(row).filter((key) => !['sheetName', '__sheetName'].includes(key))))];\n  if (columns.length) {\n    const workbookLabel = String(source.name || 'Spreadsheet').replace(/\\u0000/g, '');\n    texts.push('Workbook: ' + workbookLabel);\n    texts.push('Each row below is a complete record. Field labels are repeated so retrieval keeps every value connected to its column.');\n    rows.forEach((row, index) => {\n      const sheet = row.sheetName || row.__sheetName;\n      const fields = columns.map((column) => column + ': ' + cellText(row[column]));\n      texts.push('Row ' + (index + 1) + (sheet ? ' (Sheet: ' + cellText(sheet) + ')' : '') + ' | ' + fields.join(' | '));\n    });\n  } else {\n    texts.push(...items.map((item) => JSON.stringify(item.json)));\n  }\n} else {\n  for (const item of items) {\n    const json = item.json;\n    if (json.text) texts.push(json.text);\n    else if (json.data) {\n      if (Array.isArray(json.data)) texts.push(json.data.map((page) => page.markdown || page.content || '').join('\\n\\n'));\n      else texts.push(json.data.markdown || json.data.content || '');\n    } else if (json.content) texts.push(json.content);\n    else texts.push(JSON.stringify(json));\n  }\n}\n\nconst fullText = texts.join('\\n\\n').replace(/\\u0000/g, '').trim();\nif (!fullText) throw new Error('No readable text or table rows were found in this file.');\nconst cleanName = String(source.name || '').replace(/\\u0000/g, '');\nreturn [{ json: {\n  fullText,\n  charCount: fullText.length,\n  sourceId: source.sourceId,\n  chatbotId: source.chatbotId,\n  workspaceId: source.workspaceId,\n  isGlobal: source.isGlobal,\n  type: source.type,\n  name: cleanName\n} }];"
+      },
+      "id": "1d61076b-f545-4912-bc09-41c7fc804321",
+      "name": "Normalize Text1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        640
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": "\"chatbot\".\"Chunk\"",
+        "options": {
+          "collection": {
+            "values": {}
+          },
+          "columnNames": {
+            "values": {
+              "contentColumnName": "content"
+            }
+          }
+        }
+      },
+      "id": "bba3491c-eaf9-4fc1-8e3f-b86a1c977e41",
+      "name": "Postgres PGVector Store1",
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePGVector",
+      "typeVersion": 1.3,
+      "position": [
+        1824,
+        640
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "WX5WZ3QKwp5Bsky0",
+          "name": "Chatsfly Postgres Database (Dev)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "model": "={{ 'chatsfly/' + $('Generate IDs').first().json.chatbotId + '/google/gemini-embedding-001' }}",
+        "options": {
+          "batchSize": 64,
+          "timeout": 90000
+        }
+      },
+      "id": "1d501ba0-ca30-4620-8c04-0378d25885cf",
+      "name": "Embeddings Wallet Gateway",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1792,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Generate IDs').item.json.type }}",
+                    "rightValue": "file",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "4a4b1ae7-28cf-41a3-9742-b39d21e00f5c"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "File"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "15dd01ef-280c-4339-9cd8-91c5c3d00d10",
+                    "leftValue": "={{ $('Generate IDs').item.json.type }}",
+                    "rightValue": "website",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Website"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "e83fba01-7199-4973-b2a8-35ec438f0768",
+                    "leftValue": "={{ $('Generate IDs').item.json.type }}",
+                    "rightValue": "text",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Text"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "867c2807-d255-4b9d-b669-8306096b902c",
+      "name": "Form Data Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        448,
+        1088
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Generate IDs').item.json.url }}",
+        "requestOptions": {}
+      },
+      "type": "@mendable/n8n-nodes-firecrawl.firecrawl",
+      "typeVersion": 1,
+      "position": [
+        896,
+        1248
+      ],
+      "id": "20eed721-c1f8-47aa-8f0b-9274f2392a0e",
+      "name": "Scrape a single website URL"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, sourceId: $('Generate IDs').first().json.sourceId }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2288,
+        640
+      ],
+      "id": "4372a3a7-460c-46b2-bb17-c4cef9141dfd",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE \"chatbot\".\"Source\"\nSET \"ingestionStatus\" = 'ready'\nWHERE \"sourceId\" = '{{ $('Generate IDs').first().json.sourceId }}';",
+        "options": {}
+      },
+      "id": "b7badbcf-08c9-4572-a601-dfa4ccf8145f",
+      "name": "Mark Source Ready",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        2064,
+        640
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "WX5WZ3QKwp5Bsky0",
+          "name": "Chatsfly Postgres Database (Dev)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE \"chatbot\".\"Source\"\nSET \"ingestionStatus\" = 'failed'\nWHERE \"sourceId\" = '{{ $('Generate IDs').first().json.sourceId }}';",
+        "options": {}
+      },
+      "id": "f528504a-5c1a-4447-8fd3-54bd1be8759a",
+      "name": "Mark Source Failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [
+        2064,
+        880
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "WX5WZ3QKwp5Bsky0",
+          "name": "Chatsfly Postgres Database (Dev)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, sourceId: $('Generate IDs').first().json.sourceId, error: 'Unable to extract readable text or create embeddings for this file.' }) }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2288,
+        880
+      ],
+      "id": "2467bd1f-0c14-4b7a-8291-33cd15c88a51",
+      "name": "Respond to Ingestion Error"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "rule-pdf",
+                    "leftValue": "={{ $('Generate IDs').item.json.fileExtension }}",
+                    "rightValue": "pdf",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "PDF"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "rule-xlsx",
+                    "leftValue": "={{ $('Generate IDs').item.json.fileExtension }}",
+                    "rightValue": "xlsx",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Excel"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "rule-xls",
+                    "leftValue": "={{ $('Generate IDs').item.json.fileExtension }}",
+                    "rightValue": "xls",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Excel (xls)"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "rule-csv",
+                    "leftValue": "={{ $('Generate IDs').item.json.fileExtension }}",
+                    "rightValue": "csv",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "CSV"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "rule-html",
+                    "leftValue": "={{ $('Generate IDs').item.json.fileExtension }}",
+                    "rightValue": "html",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  },
+                  {
+                    "id": "rule-htm",
+                    "leftValue": "={{ $('Generate IDs').item.json.fileExtension }}",
+                    "rightValue": "htm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "HTML"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "rule-docx",
+                    "leftValue": "={{ $('Generate IDs').item.json.fileExtension }}",
+                    "rightValue": "docx",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Word (docx)"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "rule-doc",
+                    "leftValue": "={{ $('Generate IDs').item.json.fileExtension }}",
+                    "rightValue": "doc",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Word (doc)"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "rule-txt",
+                    "leftValue": "={{ $('Generate IDs').item.json.fileExtension }}",
+                    "rightValue": "txt",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "TXT"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        672,
+        416
+      ],
+      "id": "9c1d4125-5e5d-4eb1-89b5-173b21526f5f",
+      "name": "File Type"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "file",
+        "options": {
+          "joinPages": true,
+          "keepSource": "both"
+        }
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "id": "f029d52c-2daf-48fe-9adb-46544db46409",
+      "name": "PDF Extractor"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "binaryPropertyName": "file",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        192
+      ],
+      "id": "277c284f-e408-4fad-887b-c297b71a7039",
+      "name": "Excel Extractor"
+    },
+    {
+      "parameters": {
+        "binaryPropertyName": "file",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        384
+      ],
+      "id": "d086a3dc-db77-4886-bb33-3270c5e429d5",
+      "name": "CSV Extractor"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "sourceData": "binary",
+        "dataPropertyName": "file",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "text",
+              "cssSelector": "body"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        576
+      ],
+      "id": "c502bd68-fbf6-4134-9049-de320ee6d0ce",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "file",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        960
+      ],
+      "id": "17a2a4cd-38b0-454f-b142-c107e0cd49df",
+      "name": "Text File Extractor"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-docx-converter.docxToText",
+      "typeVersion": 1,
+      "position": [
+        880,
+        752
+      ],
+      "id": "16872c91-48be-45aa-8aa1-cf16dd2cc351",
+      "name": "DOCX to Text"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "pdf-readable-text",
+              "leftValue": "={{ String($json.text || '').trim().length >= 100 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a6e8773d-7b19-4474-8724-b19d1d571b51",
+      "name": "PDF Text Extracted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const pdf = await this.helpers.getBinaryDataBuffer(0, 'file');\nif (!pdf || pdf.length === 0) throw new Error('The uploaded PDF binary is unavailable for OCR.');\nif (pdf.length > 10 * 1024 * 1024) throw new Error('This scanned PDF is too large for OCR. Please upload a PDF smaller than 10 MB.');\nreturn [{ json: { pdfBase64: pdf.toString('base64') } }];"
+      },
+      "id": "32e7878b-4583-4a31-a98d-cbc145bc3b99",
+      "name": "Prepare PDF OCR",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        208
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://dev.chatsfly.com/api/internal/ai-gateway/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({ model: 'google/gemini-2.5-flash', messages: [{ role: 'user', content: [{ type: 'text', text: 'Transcribe this business PDF faithfully. Preserve headings, table column labels, row-to-value relationships, product names, SKUs, prices, dates, and Bengali text. Do not infer missing facts or summarize. Return only the extracted document content.' }, { type: 'file', file: { filename: $('Generate IDs').first().json.name || 'source.pdf', file_data: 'data:application/pdf;base64,' + $json.pdfBase64 } }] }], max_tokens: 8192, temperature: 0, plugins: [{ id: 'file-parser', pdf: { engine: 'cloudflare-ai' } }], metadata: { chatbotId: $('Generate IDs').first().json.chatbotId, runId: String($execution.id) + ':pdf-ocr', channel: 'source_ingest' } }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "b8052211-5ac6-4da4-a5c0-0489b1d261d5",
+      "name": "Gemini PDF OCR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1600,
+        208
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst choice = response.choices?.[0];\nif (!choice) throw new Error('The PDF OCR response did not contain a completion choice.');\nif (choice.finish_reason === 'length') throw new Error('OCR output reached the model limit. Split this PDF into smaller files and retry.');\nconst content = choice.message?.content;\nconst text = (typeof content === 'string' ? content : Array.isArray(content) ? content.map((part) => typeof part?.text === 'string' ? part.text : '').filter(Boolean).join('\\n\\n') : '').trim();\nif (!text) throw new Error('OCR could not read any text from this scanned PDF.');\nreturn [{ json: { text } }];"
+      },
+      "id": "1a66a377-ff35-4c60-b1aa-3cb19eb382c9",
+      "name": "Extract PDF OCR Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        208
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "prepared-workbook-text",
+              "leftValue": "={{ typeof $json.extractedText === 'string' && $json.extractedText.trim().length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b1ec648d-8474-45df-b676-77528302fb3f",
+      "name": "Prepared Spreadsheet Text?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        368
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Generate IDs": {
+      "main": [
+        [
+          {
+            "node": "Form Data Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert into Source": {
+      "main": [
+        [
+          {
+            "node": "Prep for Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to Documents": {
+      "ai_document": [
+        [
+          {
+            "node": "Postgres PGVector Store1",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Convert to Documents",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep for Vector Store": {
+      "main": [
+        [
+          {
+            "node": "Postgres PGVector Store1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ingest Webhook1": {
+      "main": [
+        [
+          {
+            "node": "Generate IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Text1": {
+      "main": [
+        [
+          {
+            "node": "Insert into Source",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Ingestion Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres PGVector Store1": {
+      "main": [
+        [
+          {
+            "node": "Mark Source Ready",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Source Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Source Ready": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Source Failed": {
+      "main": [
+        [
+          {
+            "node": "Respond to Ingestion Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Form Data Type": {
+      "main": [
+        [
+          {
+            "node": "File Type",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Scrape a single website URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Normalize Text1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "File Type": {
+      "main": [
+        [
+          {
+            "node": "PDF Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepared Spreadsheet Text?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepared Spreadsheet Text?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "CSV Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "DOCX to Text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "DOCX to Text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Text File Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF Extractor": {
+      "main": [
+        [
+          {
+            "node": "PDF Text Extracted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Excel Extractor": {
+      "main": [
+        [
+          {
+            "node": "Normalize Text1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CSV Extractor": {
+      "main": [
+        [
+          {
+            "node": "Normalize Text1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Normalize Text1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text File Extractor": {
+      "main": [
+        [
+          {
+            "node": "Normalize Text1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scrape a single website URL": {
+      "main": [
+        [
+          {
+            "node": "Normalize Text1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DOCX to Text": {
+      "main": [
+        [
+          {
+            "node": "Normalize Text1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF Text Extracted?": {
+      "main": [
+        [
+          {
+            "node": "Normalize Text1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare PDF OCR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare PDF OCR": {
+      "main": [
+        [
+          {
+            "node": "Gemini PDF OCR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Ingestion Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini PDF OCR": {
+      "main": [
+        [
+          {
+            "node": "Extract PDF OCR Text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Ingestion Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDF OCR Text": {
+      "main": [
+        [
+          {
+            "node": "Normalize Text1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Ingestion Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepared Spreadsheet Text?": {
+      "main": [
+        [
+          {
+            "node": "Normalize Text1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Excel Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Wallet Gateway": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Postgres PGVector Store1",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "b09591b8-f826-436e-bbe8-b11924c6df58",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a3dad0386a06cfe96bd97e23eccfa4fa3a908a0e24c84937245798268e35bbe5"
+  },
+  "nodeGroups": [],
+  "id": "2Xa0nSuFRqpFxeZA",
+  "tags": []
+}
